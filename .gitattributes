@@ -1,0 +1,6 @@
+# Normalise line endings in the repository; check out what each tool needs.
+* text=auto
+gradlew text eol=lf
+*.bat text eol=crlf
+*.jar binary
+*.png binary
