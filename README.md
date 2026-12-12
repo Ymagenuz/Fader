@@ -1,0 +1,136 @@
+# Fader
+
+Smooth, continuous volume control for Bluetooth earphones on Android.
+
+Bluetooth earphones only understand a fixed number of volume steps, and the gap between two
+steps is often too big: one is a little too quiet, the next a little too loud. Fader adds a
+second volume control that can rest anywhere in between.
+
+## How it works
+
+- The **system volume** keeps setting the loudest level. Fader does not replace it and does
+  not intercept the phone's volume buttons.
+- The **fader** turns the sound down from there, on the phone, before it is sent to the
+  earphones. It uses Android's `DynamicsProcessing` audio effect on the output mix (audio
+  session 0), so it applies to media from every app.
+- Gain changes are ramped on their own thread in 10 ms ticks rather than applied in one jump.
+
+The fader's scale is `gain = 40 · log10(position)` dB, which feels roughly even to the ear:
+
+| Fader | Gain |
+|---|---|
+| 100% | 0 dB (no change) |
+| 75% | −5 dB |
+| 50% | −12 dB |
+| 25% | −24 dB |
+| 10% | −40 dB |
+| 0% | silent |
+
+Typical use: set the system volume to the loudest you would want, then ride the fader.
+
+## Features
+
+- Vertical fader with a dB scale, a percent readout and ± buttons for half-percent moves
+- System volume slider on the same screen
+- **Bluetooth only** (on by default): the phone speaker and wired headphones are left untouched,
+  and the trim engages when Bluetooth earphones connect
+- Keeps working with the app closed, through a foreground service whose notification has
+  Quieter, Louder and Turn off actions
+- Starts again after a reboot or an app update if it was on
+- Light and dark themes
+
+## Requirements
+
+- Android 9 (API 28) or newer
+- A phone that provides the `DynamicsProcessing` effect. Without it Fader falls back to the
+  `Equalizer` effect, which is coarse, only reaches about −15 dB and is not guaranteed flat.
+
+Tested on one setup only: a Xiaomi 17 (HyperOS 4, Android 17) with Sony WH-1000XM4 headphones
+over A2DP.
+
+## Build and install
+
+You need JDK 17 or newer and the Android SDK with Platform 37.2 and Build-Tools 37.0.0. Point
+`ANDROID_HOME` at the SDK, or put `sdk.dir=...` in `local.properties`. The Gradle wrapper
+downloads Gradle itself.
+
+```sh
+./gradlew :app:assembleDebug
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+On Windows use `gradlew.bat` in place of `./gradlew`.
+
+The app asks for the notification permission when you first switch it on. Its other
+permissions are `MODIFY_AUDIO_SETTINGS` for the audio effect, the foreground service
+permissions, and `RECEIVE_BOOT_COMPLETED` to start again after a reboot.
+
+## Measured accuracy
+
+On the test setup, the level the phone hands to the Bluetooth output follows the scale within
+0.1 dB:
+
+- at 13 tone frequencies from 40 Hz to 22 kHz
+- at fader positions from 100% down to 3% (0 dB to −61 dB)
+- for loud and quiet signals alike (−3 dBFS and −40 dBFS tones, checked at 40 Hz, 1 kHz and
+  10 kHz)
+
+At 0% the output drops to its noise floor. These are signal levels read from the phone's audio
+server, not acoustic measurements at the earphones.
+
+Getting there took a workaround. With some of its stages left unused, `DynamicsProcessing` on
+this phone was neither flat nor accurate: its input gain cut bass by twice the requested
+decibels and left treble untouched. Fader therefore declares every stage in use, sets each one
+neutral, and applies the gain on the limiter's post gain. The reasoning is in
+[GainEffect.kt](app/src/main/java/app/fader/audio/GainEffect.kt).
+
+## Testing on your own device
+
+Phone makers modify audio effects, so it is worth checking a new device. With the debug build
+installed, the phone on adb and audio playing to Bluetooth:
+
+```sh
+tools/band-sweep.sh                 # default set of frequencies
+tools/band-sweep.sh 100 1000 10000  # or your own
+```
+
+The script plays a quiet test tone, moves the fader through its range at each frequency and
+prints how far each reading is from the scale. It refuses to start, and stops, if media is not
+routed to Bluetooth. It needs bash (Git Bash works on Windows) and takes about 20 seconds per
+frequency.
+
+The debug build can also be driven directly:
+
+```sh
+adb shell am broadcast -n app.fader/.debug.DebugReceiver \
+    --ez enabled true --ef position 0.5 --es tone on --ef toneDb -30 --ef toneHz 1000
+```
+
+See [DebugReceiver.kt](app/src/debug/java/app/fader/debug/DebugReceiver.kt) for all options and
+[Probe.kt](app/src/debug/java/app/fader/debug/Probe.kt) for measuring a single
+`DynamicsProcessing` configuration on its own.
+
+## Limitations
+
+- **Low-latency audio may bypass it.** Apps that play through a phone's fast output path (some
+  games and instrument apps) may not pass through the output-mix effect.
+- **The trim lives in the app's process.** If the system kills the app, the volume returns to
+  the system level until the service restarts.
+- **The cut is digital.** A very low fader setting under a high system volume uses less of the
+  Bluetooth codec's resolution. Keep the system volume near the loudest you want and the fader
+  in its upper range.
+- **One app at a time.** If another app takes control of `DynamicsProcessing` on the output
+  mix, such as a system-wide equaliser, Fader's trim stops. Fader checks every few seconds
+  and tries to re-attach.
+- **Media playback only.** Phone calls have not been tested.
+
+## Project layout
+
+| Path | Contents |
+|---|---|
+| `app/src/main/java/app/fader/audio/` | Gain effect, ramping engine and the fader's scale |
+| `app/src/main/java/app/fader/FaderController.kt` | State, audio route detection, system volume |
+| `app/src/main/java/app/fader/service/` | Foreground service and boot receiver |
+| `app/src/main/java/app/fader/ui/` | Compose screen, fader control and theme |
+| `app/src/debug/` | Test tone, effect probe and adb receiver (debug builds only) |
+| `tools/band-sweep.sh` | On-device accuracy check |
