@@ -39,7 +39,8 @@ Typical use: set the system volume to the loudest you would want, then ride the 
   notification; tap outside it or go back to close it. Add the tile from Fader's settings
   (Android 13+) or from the Quick Settings edit screen. The tile also shows the current dB.
 - Keeps working with the app closed, through a foreground service whose notification has
-  Quieter, Louder and Turn off actions
+  Quieter, Louder and Turn off actions. The notification stays while Fader is on: swiped
+  away, it comes straight back.
 - Starts again after a reboot or an app update if it was on
 - Portrait and landscape layouts; sideways, the fader takes the full height beside the other controls
 - Light and dark themes

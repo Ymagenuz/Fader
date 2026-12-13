@@ -38,12 +38,12 @@ class FaderService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val controller by lazy { fader }
+    private val manager by lazy { getSystemService(NotificationManager::class.java) }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
-        val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL_ID, getString(R.string.channel_name), NotificationManager.IMPORTANCE_LOW).apply {
                 description = getString(R.string.channel_description)
@@ -82,6 +82,12 @@ class FaderService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        if (intent?.action == ACTION_REPOST) {
+            // From Android 14 on, a foreground service's notification can be swiped away and the
+            // service carries on without it. Fader is turned off only from its own controls, so
+            // while it is on the notification goes straight back.
+            manager.notify(NOTIFICATION_ID, buildNotification(controller.state.value))
+        }
         // If the process is killed anyway, come back and re-apply the saved level.
         return START_STICKY
     }
@@ -113,6 +119,7 @@ class FaderService : Service() {
             .setContentTitle(title)
             .setContentText(text)
             .setContentIntent(open)
+            .setDeleteIntent(action(ACTION_REPOST, 4))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
@@ -153,6 +160,7 @@ class FaderService : Service() {
         private const val ACTION_LOUDER = "app.fader.action.LOUDER"
         private const val ACTION_QUIETER = "app.fader.action.QUIETER"
         private const val ACTION_TURN_OFF = "app.fader.action.TURN_OFF"
+        private const val ACTION_REPOST = "app.fader.action.REPOST"
 
         fun start(context: Context) {
             try {
