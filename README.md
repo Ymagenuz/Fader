@@ -58,6 +58,12 @@ Typical use: set the system volume to the loudest you would want, then ride the 
 Tested on one setup only: a Xiaomi 17 (HyperOS 4, Android 17) with Sony WH-1000XM4 headphones
 over A2DP.
 
+## Install
+
+Download the APK from the [latest release](https://github.com/Ymagenuz/Fader/releases/latest)
+and open it on the phone. Android first asks you to allow installs from the app you opened it
+with. Later versions come through Fader's own Update button.
+
 ## Build and install
 
 You need JDK 17 or newer and the Android SDK with Platform 37.2 and Build-Tools 37.0.0. Point
@@ -70,6 +76,33 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
 On Windows use `gradlew.bat` in place of `./gradlew`.
+
+### Release build
+
+Release builds are signed with a key kept outside the repository. Create it once, with the
+`keytool` that comes with the JDK; it asks for a password:
+
+```sh
+keytool -genkeypair -v -keystore /path/to/fader-release.jks -alias fader \
+    -keyalg RSA -keysize 4096 -validity 36500 -dname "CN=Fader"
+```
+
+Then tell Gradle where it is, in `gradle.properties` in the Gradle user home (`~/.gradle`, or
+wherever `GRADLE_USER_HOME` points), not in the project:
+
+```properties
+fader.storeFile=/path/to/fader-release.jks
+fader.storePassword=your keystore password
+```
+
+`./gradlew :app:assembleRelease` then writes the signed APK to
+`app/build/outputs/apk/release/app-release.apk`. Back up the keystore and its password: every
+later update has to be signed with the same key. A release build cannot be installed over a
+debug build, since the two are signed with different keys; uninstall the debug build first.
+
+To publish a version, raise `versionCode` and `versionName` in `app/build.gradle.kts`, build the
+release, and create a GitHub release tagged `v` and the version name (for example `v1.1`) with
+the APK attached. Installed copies find it the next time they check.
 
 The app asks for the notification permission when you first switch it on. Its other
 permissions are `MODIFY_AUDIO_SETTINGS` for the audio effect, the foreground service
@@ -136,6 +169,8 @@ See [DebugReceiver.kt](app/src/debug/java/app/fader/debug/DebugReceiver.kt) for 
   mix, such as a system-wide equaliser, Fader's trim stops. Fader checks every few seconds
   and tries to re-attach.
 - **Media playback only.** Phone calls have not been tested.
+- **Updates come from GitHub.** Where GitHub is slow or blocked, checking and downloading fail;
+  the rest of the app works as before.
 
 ## Project layout
 
@@ -145,9 +180,7 @@ See [DebugReceiver.kt](app/src/debug/java/app/fader/debug/DebugReceiver.kt) for 
 | `app/src/main/java/app/fader/FaderController.kt` | State, audio route detection, system volume |
 | `app/src/main/java/app/fader/PanelActivity.kt` | The panel over other apps |
 | `app/src/main/java/app/fader/service/` | Foreground service, Quick Settings tile and boot receiver |
+| `app/src/main/java/app/fader/update/` | Updates from GitHub releases |
 | `app/src/main/java/app/fader/ui/` | Compose screens (main and panel), fader control and theme |
 | `app/src/debug/` | Test tone, effect probe and adb receiver (debug builds only) |
 | `tools/band-sweep.sh` | On-device accuracy check |
-- **Updates come from GitHub.** Where GitHub is slow or blocked, checking and downloading fail;
-  the rest of the app works as before.
-| `app/src/main/java/app/fader/update/` | Updates from GitHub releases |

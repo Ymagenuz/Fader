@@ -20,11 +20,28 @@ android {
         versionName = "1.0"
     }
 
+    // The release key never enters the repository. Where it is and its password come from
+    // Gradle properties, normally in gradle.properties in the Gradle user home (see the README).
+    // Without them, release builds come out unsigned.
+    val releaseStoreFile = providers.gradleProperty("fader.storeFile").orNull
+    signingConfigs {
+        if (releaseStoreFile != null) {
+            create("release") {
+                storeFile = file(releaseStoreFile)
+                storePassword = providers.gradleProperty("fader.storePassword").get()
+                keyAlias = providers.gradleProperty("fader.keyAlias").orElse("fader").get()
+                // A PKCS12 keystore, keytool's default, has one password for the store and the key.
+                keyPassword = providers.gradleProperty("fader.keyPassword").orElse(storePassword!!).get()
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.findByName("release")
         }
     }
 
