@@ -3,11 +3,14 @@ package app.fader
 import android.Manifest
 import android.app.StatusBarManager
 import android.content.ComponentName
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.drawable.Icon
 import android.media.AudioManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -15,15 +18,25 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RequiresApi
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import app.fader.service.FaderService
 import app.fader.service.FaderTileService
 import app.fader.ui.FaderScreen
 import app.fader.ui.FaderTheme
+import app.fader.ui.UpdateUi
+import app.fader.update.UpdateState
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
     private val controller by lazy { fader }
+    private val updates by lazy { updater }
+
+    /** Set while the user is on Android's page for letting Fader install updates. */
+    private var installWhenAllowed = false
 
     // The result doesn't matter: without the permission Fader still runs, just without its notification.
     private val notificationPermission =
@@ -38,6 +51,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             FaderTheme {
                 val state by controller.state.collectAsStateWithLifecycle()
+                val update by updates.state.collectAsStateWithLifecycle()
                 FaderScreen(
                     state = state,
                     onEnabledChange = ::setEnabled,
@@ -46,7 +60,25 @@ class MainActivity : ComponentActivity() {
                     onSystemVolumeChange = controller::setSystemVolume,
                     onBluetoothOnlyChange = controller::setBluetoothOnly,
                     onAddTile = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) ::addTile else null,
+                    update = UpdateUi(
+                        state = update,
+                        installedVersion = updates.installedVersion,
+                        onCheck = { updates.check() },
+                        onInstall = ::installUpdate,
+                    ),
                 )
+            }
+        }
+
+        // Android's install confirmation is opened only while this screen is in front.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                updates.state.collect { update ->
+                    if (update is UpdateState.Confirm) {
+                        updates.onConfirmShown()
+                        startActivity(update.intent)
+                    }
+                }
             }
         }
     }
@@ -56,6 +88,15 @@ class MainActivity : ComponentActivity() {
         controller.refresh()
         // Covers a start the system refused while the app was in the background (e.g. after boot).
         if (controller.state.value.enabled) FaderService.start(this)
+        updates.checkIfDue()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (installWhenAllowed) {
+            installWhenAllowed = false
+            if (packageManager.canRequestPackageInstalls()) updates.install()
+        }
     }
 
     private fun setEnabled(on: Boolean) {
@@ -66,6 +107,18 @@ class MainActivity : ComponentActivity() {
         ) {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
+    }
+
+    private fun installUpdate() {
+        if (packageManager.canRequestPackageInstalls()) {
+            updates.install()
+            return
+        }
+        // Before an app may install anything, Android has the user allow it on a settings page.
+        // The update starts on return if they did.
+        installWhenAllowed = true
+        Toast.makeText(this, R.string.update_allow_install, Toast.LENGTH_LONG).show()
+        startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.fromParts("package", packageName, null)))
     }
 
     /** Shows the system's own prompt for adding the tile; it says by itself when the tile was added. */

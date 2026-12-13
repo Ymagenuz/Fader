@@ -39,6 +39,25 @@
     <string name="tile_already_added">The Fader tile is already in Quick Settings</string>
     <string name="tile_add_failed">Add the Fader tile from the Quick Settings edit screen</string>
 
+    <!-- Updates -->
+    <string name="update_title">Version %1$s</string>
+    <string name="update_idle">Fader checks GitHub for a new version once a day.</string>
+    <string name="update_checking">Checking for a new version…</string>
+    <string name="update_up_to_date">Up to date</string>
+    <string name="update_available">Version %1$s is available</string>
+    <string name="update_downloading">Downloading version %1$s… %2$d%%</string>
+    <string name="update_installing">Installing version %1$s…</string>
+    <string name="update_failed_network">Couldn\'t reach GitHub. Check the connection and try again.</string>
+    <string name="update_failed_corrupt">The download was damaged. Try again.</string>
+    <string name="update_failed_incompatible">This copy of Fader is signed with a different key. Uninstall it, then install the new version from GitHub.</string>
+    <string name="update_failed_blocked">Android blocked the install.</string>
+    <string name="update_failed_storage">Not enough free storage for the update.</string>
+    <string name="update_failed_other">The update didn\'t install. Try again.</string>
+    <string name="update_check">Check</string>
+    <string name="update_install">Update</string>
+    <string name="update_allow_install">Allow Fader to install updates, then come back</string>
+    <string name="update_badge">Update available</string>
+
     <!-- Panel over other apps -->
     <string name="panel_close">Close</string>
     <string name="panel_open_app">Open Fader</string>

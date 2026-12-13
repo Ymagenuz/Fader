@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
@@ -75,17 +77,20 @@ fun FaderScreen(
     onBluetoothOnlyChange: (Boolean) -> Unit,
     /** Asks the system to add the Quick Settings tile; null where Android cannot (before 13). */
     onAddTile: (() -> Unit)?,
+    update: UpdateUi,
 ) {
     var showSettings by rememberSaveable { mutableStateOf(false) }
     val openSettings = { showSettings = true }
+    // A found update is announced by a dot on the settings button, where it can be installed.
+    val badge = update.available
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // A phone on its side is wide but short. Stacked, the fader would be left with almost
         // no travel, so there it gets the window's full height beside the other controls.
         if (maxWidth > maxHeight && maxWidth >= SideBySideMinWidth) {
-            SideBySide(state, onEnabledChange, onPositionChange, onNudge, onSystemVolumeChange, openSettings)
+            SideBySide(state, onEnabledChange, onPositionChange, onNudge, onSystemVolumeChange, openSettings, badge)
         } else {
-            Stacked(state, onEnabledChange, onPositionChange, onNudge, onSystemVolumeChange, openSettings)
+            Stacked(state, onEnabledChange, onPositionChange, onNudge, onSystemVolumeChange, openSettings, badge)
         }
     }
 
@@ -98,7 +103,7 @@ fun FaderScreen(
                 enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
             ),
         ) {
-            SettingsSheet(state, onBluetoothOnlyChange, onAddTile)
+            SettingsSheet(state, onBluetoothOnlyChange, onAddTile, update)
         }
     }
 }
@@ -112,6 +117,7 @@ private fun Stacked(
     onNudge: (Float) -> Unit,
     onSystemVolumeChange: (Int) -> Unit,
     onOpenSettings: () -> Unit,
+    settingsBadge: Boolean,
 ) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -121,6 +127,7 @@ private fun Stacked(
                 enabled = state.enabled,
                 onEnabledChange = onEnabledChange,
                 onOpenSettings = onOpenSettings,
+                settingsBadge = settingsBadge,
                 modifier = Modifier
                     .windowInsetsPadding(WindowInsets.statusBars)
                     .padding(start = 24.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
@@ -163,6 +170,7 @@ private fun SideBySide(
     onNudge: (Float) -> Unit,
     onSystemVolumeChange: (Int) -> Unit,
     onOpenSettings: () -> Unit,
+    settingsBadge: Boolean,
 ) {
     val safe = WindowInsets.safeDrawing.asPaddingValues()
     val direction = LocalLayoutDirection.current
@@ -191,7 +199,7 @@ private fun SideBySide(
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
                 Column {
-                    Header(state.enabled, onEnabledChange, onOpenSettings)
+                    Header(state.enabled, onEnabledChange, onOpenSettings, settingsBadge)
                     StatusLine(state)
                 }
                 Box(Modifier.padding(vertical = 8.dp)) { Readout(state, onNudge) }
@@ -219,9 +227,11 @@ private fun Header(
     enabled: Boolean,
     onEnabledChange: (Boolean) -> Unit,
     onOpenSettings: () -> Unit,
+    settingsBadge: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val switchLabel = stringResource(R.string.switch_label)
+    val badgeLabel = stringResource(R.string.update_badge)
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -233,7 +243,13 @@ private fun Header(
             modifier = Modifier.weight(1f),
         )
         IconButton(onClick = onOpenSettings) {
-            Icon(painterResource(R.drawable.ic_tune), contentDescription = stringResource(R.string.settings))
+            BadgedBox(
+                badge = {
+                    if (settingsBadge) Badge(Modifier.semantics { contentDescription = badgeLabel })
+                },
+            ) {
+                Icon(painterResource(R.drawable.ic_tune), contentDescription = stringResource(R.string.settings))
+            }
         }
         Spacer(Modifier.width(8.dp))
         Switch(
@@ -379,6 +395,7 @@ private fun SettingsSheet(
     state: FaderState,
     onBluetoothOnlyChange: (Boolean) -> Unit,
     onAddTile: (() -> Unit)?,
+    update: UpdateUi,
 ) {
     val colors = MaterialTheme.colorScheme
     Column(
@@ -397,6 +414,7 @@ private fun SettingsSheet(
             onCheckedChange = onBluetoothOnlyChange,
         )
         TileRow(onAddTile)
+        UpdateRow(update)
         HorizontalDivider(Modifier.padding(vertical = 16.dp), color = colors.outlineVariant)
         Text(stringResource(R.string.about_title), style = MaterialTheme.typography.titleSmall)
         Spacer(Modifier.height(6.dp))

@@ -42,6 +42,10 @@ Typical use: set the system volume to the loudest you would want, then ride the 
   Quieter, Louder and Turn off actions. The notification stays while Fader is on: swiped
   away, it comes straight back.
 - Starts again after a reboot or an app update if it was on
+- Updates itself from this repository's GitHub releases. It checks once a day when you open
+  it; a dot on the settings button means a new version is out, and the settings sheet has the
+  Update button. Android asks before installing, and refuses an update that is not signed
+  with the same key as the installed app.
 - Portrait and landscape layouts; sideways, the fader takes the full height beside the other controls
 - Light and dark themes
 
@@ -69,7 +73,10 @@ On Windows use `gradlew.bat` in place of `./gradlew`.
 
 The app asks for the notification permission when you first switch it on. Its other
 permissions are `MODIFY_AUDIO_SETTINGS` for the audio effect, the foreground service
-permissions, and `RECEIVE_BOOT_COMPLETED` to start again after a reboot.
+permissions, `RECEIVE_BOOT_COMPLETED` to start again after a reboot, and `INTERNET` and
+`REQUEST_INSTALL_PACKAGES` for updates. The update check asks GitHub's API for this
+repository's latest release and sends nothing else. The first update has you allow Fader to
+install apps, on Android's own settings page.
 
 ## Measured accuracy
 
@@ -141,3 +148,6 @@ See [DebugReceiver.kt](app/src/debug/java/app/fader/debug/DebugReceiver.kt) for 
 | `app/src/main/java/app/fader/ui/` | Compose screens (main and panel), fader control and theme |
 | `app/src/debug/` | Test tone, effect probe and adb receiver (debug builds only) |
 | `tools/band-sweep.sh` | On-device accuracy check |
+- **Updates come from GitHub.** Where GitHub is slow or blocked, checking and downloading fail;
+  the rest of the app works as before.
+| `app/src/main/java/app/fader/update/` | Updates from GitHub releases |
