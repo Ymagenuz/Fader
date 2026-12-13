@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,6 +31,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
@@ -41,6 +43,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -48,6 +51,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.sp
 import app.fader.FaderState
 import app.fader.R
@@ -59,7 +63,9 @@ private const val BUTTON_NUDGE = 0.005f
 
 /** Narrowest window in which the fader fits beside the other controls. */
 private val SideBySideMinWidth = 560.dp
-private val SideFaderWidth = 232.dp
+
+/** The cap plus room for the scale labels to its left. */
+private val SideFaderWidth = 168.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -159,16 +165,22 @@ private fun SideBySide(
     onSystemVolumeChange: (Int) -> Unit,
     onOpenSettings: () -> Unit,
 ) {
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        // Sideways, a camera cutout or the navigation bar can sit at either end.
-        contentWindowInsets = WindowInsets.safeDrawing,
-    ) { padding ->
+    val safe = WindowInsets.safeDrawing.asPaddingValues()
+    val direction = LocalLayoutDirection.current
+    // Sideways, the camera cutout or the navigation bar sits at one end only. Keeping clear of
+    // it by the same amount at both ends leaves the layout in the middle of the screen
+    // whichever way round the phone is held.
+    val side = max(safe.calculateLeftPadding(direction), safe.calculateRightPadding(direction)) + 24.dp
+    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
-                .padding(horizontal = 24.dp),
+                .padding(
+                    start = side,
+                    end = side,
+                    top = safe.calculateTopPadding(),
+                    bottom = safe.calculateBottomPadding(),
+                ),
         ) {
             // Spread over the height; scrolls only when the window is too short to show it all.
             Column(
@@ -196,6 +208,8 @@ private fun SideBySide(
                     .fillMaxHeight()
                     .width(SideFaderWidth)
                     .padding(vertical = 12.dp),
+                // Flush with the pane's edge, so the right margin matches the left one.
+                capAtEdge = true,
             )
         }
     }

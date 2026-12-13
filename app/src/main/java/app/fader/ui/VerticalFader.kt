@@ -49,6 +49,9 @@ private const val SILENT_LABEL = "−∞"
  *
  * @param live draws the lit part of the track in the accent colour when the fader is
  *   actually shaping the sound, and in grey when it is only being pre-set.
+ * @param capAtEdge puts the cap against the right-hand edge with the scale to its left,
+ *   instead of centring the track. For a fader standing at the side of the window, where a
+ *   centred track would leave an empty band beside the cap.
  */
 @Composable
 fun VerticalFader(
@@ -56,6 +59,7 @@ fun VerticalFader(
     onPositionChange: (Float) -> Unit,
     live: Boolean,
     modifier: Modifier = Modifier,
+    capAtEdge: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
     val measurer = rememberTextMeasurer()
@@ -116,7 +120,7 @@ fun VerticalFader(
         val capW = CapWidth.toPx()
         val capH = CapHeight.toPx()
         val trackW = TrackWidth.toPx()
-        val centerX = size.width / 2f
+        val centerX = if (capAtEdge) size.width - capW / 2f else size.width / 2f
         val top = capH / 2f
         val travel = size.height - capH
         fun yAt(p: Float) = top + (1f - p) * travel
