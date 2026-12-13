@@ -37,6 +37,7 @@ Typical use: set the system volume to the loudest you would want, then ride the 
 - Keeps working with the app closed, through a foreground service whose notification has
   Quieter, Louder and Turn off actions
 - Starts again after a reboot or an app update if it was on
+- Portrait and landscape layouts; sideways, the fader takes the full height beside the other controls
 - Light and dark themes
 
 ## Requirements

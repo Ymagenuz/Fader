@@ -1,6 +1,8 @@
 package app.fader.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,10 +13,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
@@ -26,7 +31,9 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,6 +57,10 @@ import kotlin.math.roundToInt
 /** Step of the on-screen − / + buttons, as a fraction of the fader's travel. */
 private const val BUTTON_NUDGE = 0.005f
 
+/** Narrowest window in which the fader fits beside the other controls. */
+private val SideBySideMinWidth = 560.dp
+private val SideFaderWidth = 232.dp
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FaderScreen(
@@ -61,7 +72,42 @@ fun FaderScreen(
     onBluetoothOnlyChange: (Boolean) -> Unit,
 ) {
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    val openSettings = { showSettings = true }
 
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        // A phone on its side is wide but short. Stacked, the fader would be left with almost
+        // no travel, so there it gets the window's full height beside the other controls.
+        if (maxWidth > maxHeight && maxWidth >= SideBySideMinWidth) {
+            SideBySide(state, onEnabledChange, onPositionChange, onNudge, onSystemVolumeChange, openSettings)
+        } else {
+            Stacked(state, onEnabledChange, onPositionChange, onNudge, onSystemVolumeChange, openSettings)
+        }
+    }
+
+    if (showSettings) {
+        ModalBottomSheet(
+            onDismissRequest = { showSettings = false },
+            // No half-open stop: it would cut the sheet off in a short window.
+            sheetState = rememberBottomSheetState(
+                initialValue = SheetValue.Hidden,
+                enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+            ),
+        ) {
+            SettingsSheet(state, onBluetoothOnlyChange)
+        }
+    }
+}
+
+/** Upright windows: everything in one column, the fader taking whatever height is left. */
+@Composable
+private fun Stacked(
+    state: FaderState,
+    onEnabledChange: (Boolean) -> Unit,
+    onPositionChange: (Float) -> Unit,
+    onNudge: (Float) -> Unit,
+    onSystemVolumeChange: (Int) -> Unit,
+    onOpenSettings: () -> Unit,
+) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets.navigationBars,
@@ -69,7 +115,10 @@ fun FaderScreen(
             Header(
                 enabled = state.enabled,
                 onEnabledChange = onEnabledChange,
-                onOpenSettings = { showSettings = true },
+                onOpenSettings = onOpenSettings,
+                modifier = Modifier
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .padding(start = 24.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
             )
         },
     ) { padding ->
@@ -98,22 +147,70 @@ fun FaderScreen(
             Spacer(Modifier.height(12.dp))
         }
     }
+}
 
-    if (showSettings) {
-        ModalBottomSheet(onDismissRequest = { showSettings = false }) {
-            SettingsSheet(state, onBluetoothOnlyChange)
+/** Wide, short windows: readout and system volume on the left, the fader at full height on the right. */
+@Composable
+private fun SideBySide(
+    state: FaderState,
+    onEnabledChange: (Boolean) -> Unit,
+    onPositionChange: (Float) -> Unit,
+    onNudge: (Float) -> Unit,
+    onSystemVolumeChange: (Int) -> Unit,
+    onOpenSettings: () -> Unit,
+) {
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        // Sideways, a camera cutout or the navigation bar can sit at either end.
+        contentWindowInsets = WindowInsets.safeDrawing,
+    ) { padding ->
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(horizontal = 24.dp),
+        ) {
+            // Spread over the height; scrolls only when the window is too short to show it all.
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .verticalScroll(rememberScrollState())
+                    .padding(vertical = 8.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column {
+                    Header(state.enabled, onEnabledChange, onOpenSettings)
+                    StatusLine(state)
+                }
+                Box(Modifier.padding(vertical = 8.dp)) { Readout(state, onNudge) }
+                // Height is scarce here; the hint's wording is also in the settings sheet.
+                SystemVolume(state, onSystemVolumeChange, showHint = false)
+            }
+            Spacer(Modifier.width(32.dp))
+            VerticalFader(
+                position = state.position,
+                onPositionChange = onPositionChange,
+                live = state.applying && state.engine.engaged,
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .width(SideFaderWidth)
+                    .padding(vertical = 12.dp),
+            )
         }
     }
 }
 
 @Composable
-private fun Header(enabled: Boolean, onEnabledChange: (Boolean) -> Unit, onOpenSettings: () -> Unit) {
+private fun Header(
+    enabled: Boolean,
+    onEnabledChange: (Boolean) -> Unit,
+    onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val switchLabel = stringResource(R.string.switch_label)
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .windowInsetsPadding(WindowInsets.statusBars)
-            .padding(start = 24.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
+        modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -229,7 +326,7 @@ private fun Readout(state: FaderState, onNudge: (Float) -> Unit) {
 }
 
 @Composable
-private fun SystemVolume(state: FaderState, onChange: (Int) -> Unit) {
+private fun SystemVolume(state: FaderState, onChange: (Int) -> Unit, showHint: Boolean = true) {
     val colors = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -254,11 +351,13 @@ private fun SystemVolume(state: FaderState, onChange: (Int) -> Unit) {
                 inactiveTrackColor = colors.surfaceContainerHighest,
             ),
         )
-        Text(
-            text = stringResource(R.string.system_volume_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = colors.onSurfaceVariant,
-        )
+        if (showHint) {
+            Text(
+                text = stringResource(R.string.system_volume_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+            )
+        }
     }
 }
 
@@ -268,6 +367,7 @@ private fun SettingsSheet(state: FaderState, onBluetoothOnlyChange: (Boolean) ->
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp)
             .padding(bottom = 24.dp),
     ) {
