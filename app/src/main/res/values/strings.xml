@@ -32,6 +32,22 @@
     <string name="about_body">Your earphones only understand a fixed number of volume steps. Fader turns the sound down on the phone before it is sent, in changes too small to hear, so you can stop anywhere between two steps. Set the system volume to the loudest you would want, then ride the fader.</string>
     <string name="about_engine">Audio engine: %1$s</string>
     <string name="about_engine_idle">not running</string>
+    <string name="pref_tile">Quick Settings tile</string>
+    <string name="pref_tile_summary">Opens a small fader over the app you are using.</string>
+    <string name="pref_tile_summary_manual">Opens a small fader over the app you are using. Add it from the Quick Settings edit screen.</string>
+    <string name="pref_tile_add">Add</string>
+    <string name="tile_already_added">The Fader tile is already in Quick Settings</string>
+    <string name="tile_add_failed">Add the Fader tile from the Quick Settings edit screen</string>
+
+    <!-- Panel over other apps -->
+    <string name="panel_close">Close</string>
+    <string name="panel_open_app">Open Fader</string>
+    <string name="panel_off">Off</string>
+    <string name="panel_failed">Audio effect refused</string>
+
+    <!-- Quick Settings tile -->
+    <string name="tile_label">Fader</string>
+    <string name="tile_off">Off</string>
 
     <!-- Notification -->
     <string name="channel_name">Fader is running</string>

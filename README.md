@@ -34,6 +34,10 @@ Typical use: set the system volume to the loudest you would want, then ride the 
 - System volume slider on the same screen
 - **Bluetooth only** (on by default): the phone speaker and wired headphones are left untouched,
   and the trim engages when Bluetooth earphones connect
+- A small fader panel that slides in over whatever app you are using, so you can change the
+  level without leaving it. Open it from the Fader tile in Quick Settings or by tapping Fader's
+  notification; tap outside it or go back to close it. Add the tile from Fader's settings
+  (Android 13+) or from the Quick Settings edit screen. The tile also shows the current dB.
 - Keeps working with the app closed, through a foreground service whose notification has
   Quieter, Louder and Turn off actions
 - Starts again after a reboot or an app update if it was on
@@ -131,7 +135,8 @@ See [DebugReceiver.kt](app/src/debug/java/app/fader/debug/DebugReceiver.kt) for 
 |---|---|
 | `app/src/main/java/app/fader/audio/` | Gain effect, ramping engine and the fader's scale |
 | `app/src/main/java/app/fader/FaderController.kt` | State, audio route detection, system volume |
-| `app/src/main/java/app/fader/service/` | Foreground service and boot receiver |
-| `app/src/main/java/app/fader/ui/` | Compose screen, fader control and theme |
+| `app/src/main/java/app/fader/PanelActivity.kt` | The panel over other apps |
+| `app/src/main/java/app/fader/service/` | Foreground service, Quick Settings tile and boot receiver |
+| `app/src/main/java/app/fader/ui/` | Compose screens (main and panel), fader control and theme |
 | `app/src/debug/` | Test tone, effect probe and adb receiver (debug builds only) |
 | `tools/band-sweep.sh` | On-device accuracy check |

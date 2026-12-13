@@ -35,6 +35,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -55,11 +56,7 @@ import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.sp
 import app.fader.FaderState
 import app.fader.R
-import java.util.Locale
 import kotlin.math.roundToInt
-
-/** Step of the on-screen − / + buttons, as a fraction of the fader's travel. */
-private const val BUTTON_NUDGE = 0.005f
 
 /** Narrowest window in which the fader fits beside the other controls. */
 private val SideBySideMinWidth = 560.dp
@@ -76,6 +73,8 @@ fun FaderScreen(
     onNudge: (Float) -> Unit,
     onSystemVolumeChange: (Int) -> Unit,
     onBluetoothOnlyChange: (Boolean) -> Unit,
+    /** Asks the system to add the Quick Settings tile; null where Android cannot (before 13). */
+    onAddTile: (() -> Unit)?,
 ) {
     var showSettings by rememberSaveable { mutableStateOf(false) }
     val openSettings = { showSettings = true }
@@ -99,7 +98,7 @@ fun FaderScreen(
                 enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
             ),
         ) {
-            SettingsSheet(state, onBluetoothOnlyChange)
+            SettingsSheet(state, onBluetoothOnlyChange, onAddTile)
         }
     }
 }
@@ -307,7 +306,7 @@ private fun Readout(state: FaderState, onNudge: (Float) -> Unit) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(
-                    text = String.format(Locale.getDefault(), "%.1f", state.position * 100f),
+                    text = formatPercent(state.position),
                     style = MaterialTheme.typography.displayLarge.copy(
                         fontSize = 68.sp,
                         lineHeight = 72.sp,
@@ -376,7 +375,11 @@ private fun SystemVolume(state: FaderState, onChange: (Int) -> Unit, showHint: B
 }
 
 @Composable
-private fun SettingsSheet(state: FaderState, onBluetoothOnlyChange: (Boolean) -> Unit) {
+private fun SettingsSheet(
+    state: FaderState,
+    onBluetoothOnlyChange: (Boolean) -> Unit,
+    onAddTile: (() -> Unit)?,
+) {
     val colors = MaterialTheme.colorScheme
     Column(
         modifier = Modifier
@@ -393,6 +396,7 @@ private fun SettingsSheet(state: FaderState, onBluetoothOnlyChange: (Boolean) ->
             checked = state.bluetoothOnly,
             onCheckedChange = onBluetoothOnlyChange,
         )
+        TileRow(onAddTile)
         HorizontalDivider(Modifier.padding(vertical = 16.dp), color = colors.outlineVariant)
         Text(stringResource(R.string.about_title), style = MaterialTheme.typography.titleSmall)
         Spacer(Modifier.height(6.dp))
@@ -410,6 +414,31 @@ private fun SettingsSheet(state: FaderState, onBluetoothOnlyChange: (Boolean) ->
             style = MaterialTheme.typography.bodySmall,
             color = if (state.engine.error != null) colors.error else colors.onSurfaceVariant,
         )
+    }
+}
+
+@Composable
+private fun TileRow(onAddTile: (() -> Unit)?) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.pref_tile), style = MaterialTheme.typography.bodyLarge)
+            Text(
+                text = stringResource(
+                    if (onAddTile != null) R.string.pref_tile_summary else R.string.pref_tile_summary_manual
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (onAddTile != null) {
+            Spacer(Modifier.width(16.dp))
+            TextButton(onClick = onAddTile) { Text(stringResource(R.string.pref_tile_add)) }
+        }
     }
 }
 
@@ -436,10 +465,4 @@ private fun SwitchRow(title: String, summary: String, checked: Boolean, onChecke
             modifier = Modifier.semantics { contentDescription = title },
         )
     }
-}
-
-/** One decimal, with a real minus sign. */
-private fun formatDb(db: Float): String {
-    val magnitude = String.format(Locale.getDefault(), "%.1f", kotlin.math.abs(db))
-    return if (db < -0.05f) "−$magnitude" else magnitude
 }

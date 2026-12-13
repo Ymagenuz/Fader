@@ -15,7 +15,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import app.fader.FaderState
-import app.fader.MainActivity
+import app.fader.PanelActivity
 import app.fader.R
 import app.fader.fader
 import kotlinx.coroutines.CoroutineScope
@@ -103,8 +103,10 @@ class FaderService : Service() {
             content.device != null -> getString(R.string.status_active_on, content.device)
             else -> getString(R.string.status_active)
         }
+        // Tapping the notification opens the panel over the current app; the main screen is
+        // one button further, in the panel.
         val open = PendingIntent.getActivity(
-            this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
+            this, 0, PanelActivity.intent(this), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_fader)

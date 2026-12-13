@@ -25,7 +25,21 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Long-pressing the Quick Settings tile opens the main screen. -->
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES" />
+            </intent-filter>
         </activity>
+
+        <!-- The fader over other apps. A task of its own, kept out of Recents, so opening it
+             leaves the app in front where it is and never brings the main screen along. -->
+        <activity
+            android:name=".PanelActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleInstance"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Fader.Panel" />
 
         <service
             android:name=".service.FaderService"
@@ -34,6 +48,17 @@
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Keeps a system-wide audio gain effect attached so the user's volume trim stays applied while other apps play audio." />
+        </service>
+
+        <service
+            android:name=".service.FaderTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_stat_fader"
+            android:label="@string/tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
         </service>
 
         <receiver

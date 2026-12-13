@@ -4,4 +4,12 @@
     <style name="Theme.Fader" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/app_background</item>
     </style>
+
+    <!-- The panel over other apps: a see-through window that dims the app behind and slides
+         the fader in and out by itself, so the system's own window animations are off. -->
+    <style name="Theme.Fader.Panel">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
 </resources>
