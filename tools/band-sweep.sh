@@ -14,44 +14,11 @@
 # usage: tools/band-sweep.sh [HZ...]
 set -u
 
-ADB=${ADB:-${ANDROID_HOME:+$ANDROID_HOME/platform-tools/}adb}
+. "$(dirname "$0")/lib.sh"
+
 BANDS=${*:-40 100 250 500 1000 2000 4000 8000 12000 16000 20000}
 POSITIONS="1.0 0.9 0.75 0.5 0.25 0.1 0.05 0.03"
 TONE_DBFS=-20
-
-dbg() { "$ADB" shell am broadcast -n app.fader/.debug.DebugReceiver "$@" >/dev/null; }
-
-# Prints the recent 50 ms power readings (dBFS, oldest first) of the output thread that is
-# playing to Bluetooth, or nothing if there is none.
-readings() {
-  "$ADB" shell dumpsys media.audio_flinger | tr -d '\r' | awk '
-    /^Output thread/ { emit(); dev = ""; standby = ""; all = ""; fine = 0; inthread = 1 }
-    /^(Input thread|-)/ { emit(); inthread = 0 }
-    inthread && /Output devices?:/ { dev = $0 }
-    inthread && /^  Standby:/ { standby = $2 }
-    inthread && /Signal power history \(resolution: 50/ { fine = 1; all = ""; next }
-    inthread && fine && /^ +[0-9][0-9]-[0-9][0-9] [0-9:.]+:/ {
-      line = $0; sub(/^ +[0-9-]+ [0-9:.]+:/, "", line); gsub(/[\[\]]/, " ", line)
-      sub(/sum\(.*/, "", line); all = all " " line; next
-    }
-    inthread && fine { fine = 0 }
-    function emit() {
-      if (!inthread || done) return
-      if (dev ~ /BLUETOOTH|BLE/ && standby == "no") { print all; done = 1 }
-    }
-    END { emit() }'
-}
-
-# Mean of the last four readings, or "nan" if the output is not playing to Bluetooth.
-level() {
-  readings | awk '{ if (NF < 4) { print "nan"; exit }
-    s = 0; for (i = NF - 3; i <= NF; i++) { if ($i !~ /^-?[0-9.]+$/) { print "nan"; exit } s += $i }
-    printf "%.1f\n", s / 4; found = 1 } END { if (!NR) print "nan" }'
-}
-
-on_bluetooth() {
-  "$ADB" shell dumpsys audio | tr -d '\r' | grep -A 7 '^- STREAM_MUSIC' | grep -qE 'Devices:.*(bt_|ble_)'
-}
 
 # The tone must never end up on the phone's own speaker at full level.
 stop() {
@@ -75,7 +42,9 @@ for hz in $BANDS; do
   dbg --ez enabled false --ef toneHz "$hz"; sleep 3.2
   base=$(level)
   [ "$base" = nan ] && stop "No Bluetooth output is playing at $hz Hz; stopped."
-  dbg --ez enabled true --ef position 1.0; sleep 1.6
+  # A touch below 100% attaches the effect, which then stays for the 0 dB reading.
+  dbg --ez enabled true --ef position 0.999; sleep 0.3
+  dbg --ef position 1.0; sleep 1.6
   row=$(printf '%-6s %-7s |' "$hz" "$base")
   for p in $POSITIONS; do
     dbg --ef position "$p"; sleep 1.0

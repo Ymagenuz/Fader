@@ -60,7 +60,7 @@ class FaderService : Service() {
 
         scope.launch {
             controller.state
-                .map { NotificationContent.of(it) }
+                .map { NotificationContent.of(it, this@FaderService) }
                 .distinctUntilChanged()
                 .conflate()
                 .collect {
@@ -98,17 +98,13 @@ class FaderService : Service() {
     }
 
     private fun buildNotification(state: FaderState): Notification {
-        val content = NotificationContent.of(state)
+        val content = NotificationContent.of(state, this)
         val title = if (content.percent == 0) {
             getString(R.string.notif_title_silent)
         } else {
             getString(R.string.notif_title, content.percent)
         }
-        val text = when {
-            !content.routed -> getString(R.string.notif_waiting)
-            content.device != null -> getString(R.string.status_active_on, content.device)
-            else -> getString(R.string.status_active)
-        }
+        val text = getString(R.string.status_active_on, content.output)
         // Tapping the notification opens the panel over the current app; the main screen is
         // one button further, in the panel.
         val open = PendingIntent.getActivity(
@@ -140,12 +136,11 @@ class FaderService : Service() {
     )
 
     /** Exactly what the notification shows, so it is only redrawn when that changes. */
-    private data class NotificationContent(val percent: Int, val routed: Boolean, val device: String?) {
+    private data class NotificationContent(val percent: Int, val output: String) {
         companion object {
-            fun of(state: FaderState) = NotificationContent(
+            fun of(state: FaderState, context: Context) = NotificationContent(
                 percent = (state.position * 100f).roundToInt(),
-                routed = state.routed,
-                device = state.route.name.takeIf { state.route.bluetooth },
+                output = state.output.label(context.resources),
             )
         }
     }

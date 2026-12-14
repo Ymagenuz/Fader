@@ -17,6 +17,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import app.fader.audio.Backend
 import app.fader.audio.EngineStatus
+import app.fader.audio.Eq
 import app.fader.audio.GainEngine
 import app.fader.audio.Taper
 import app.fader.service.FaderService
@@ -25,47 +26,54 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
-/** Where media audio is going right now. */
-data class Route(val bluetooth: Boolean = false, val name: String? = null)
-
 data class FaderState(
     val enabled: Boolean = false,
-    /** Fader travel, 0 (silent) to 1 (untouched system volume). */
-    val position: Float = 1f,
-    val bluetoothOnly: Boolean = true,
-    val route: Route = Route(),
+    /** Where media is playing now. */
+    val output: Output = Output.SPEAKER,
+    /** The settings of [output]. */
+    val device: DeviceSettings = DeviceSettings(),
+    /**
+     * Fader works on this output: its settings changed the sound when Fader was switched on or
+     * the sound arrived here, or have been changed since. An output left at its neutral settings
+     * is left alone, without the audio effect in its path.
+     */
+    val touched: Boolean = false,
     val systemVolume: Int = 0,
     val systemVolumeMin: Int = 0,
     val systemVolumeMax: Int = 15,
     val engine: EngineStatus = EngineStatus(),
 ) {
+    /** Fader travel on this output, 0 (silent) to 1 (untouched system volume). */
+    val position: Float get() = device.position
+    val eq: EqSettings get() = device.eq
     val gainDb: Float get() = Taper.dbAt(position)
 
-    /** The current output is one Fader is allowed to touch. */
-    val routed: Boolean get() = route.bluetooth || !bluetoothOnly
+    /** Fader is on and works on this output, so its effect is attached. */
+    val shaping: Boolean get() = enabled && touched
 
-    /** The fader is (or should be) shaping what the user hears. */
-    val applying: Boolean get() = enabled && routed
+    /** The effect should be attached and the phone refused it. */
+    val failed: Boolean get() = shaping && engine.error != null
+
+    /** Fader is on and doing what it should here. */
+    val live: Boolean get() = enabled && !failed && (engine.engaged || !shaping)
 }
 
 /**
- * The single source of truth for the app: user settings, the audio route, the system volume,
- * and the gain engine that turns the fader position into sound. Lives for the whole process;
- * the activity, the notification and the boot receiver all talk to this one object.
+ * The single source of truth for the app: user settings, the audio output, the system volume,
+ * and the gain engine that turns the settings into sound. Lives for the whole process; the
+ * activities, the notification, the tile and the boot receiver all talk to this one object.
+ *
+ * The fader level and the equalizer belong to the output media is playing on. Each output
+ * keeps its own, and when the sound moves to another one its settings take over at once.
  */
 class FaderController(private val app: Application) {
 
     private val prefs = app.getSharedPreferences("fader", Context.MODE_PRIVATE)
+    private val store = DeviceStore(app)
     private val audio = app.getSystemService(AudioManager::class.java)
     private val main = Handler(Looper.getMainLooper())
 
-    private val _state = MutableStateFlow(
-        FaderState(
-            enabled = prefs.getBoolean(KEY_ENABLED, false),
-            position = prefs.getFloat(KEY_POSITION, 1f).coerceIn(0f, 1f),
-            bluetoothOnly = prefs.getBoolean(KEY_BT_ONLY, true),
-        )
-    )
+    private val _state = MutableStateFlow(FaderState(enabled = prefs.getBoolean(KEY_ENABLED, false)))
     val state: StateFlow<FaderState> = _state.asStateFlow()
 
     private val engine = GainEngine { status -> _state.update { it.copy(engine = status) } }
@@ -84,8 +92,11 @@ class FaderController(private val app: Application) {
         }
     }
 
-    private val recheckRoute = Runnable { refreshRoute() }
-    private val savePosition = Runnable { prefs.edit { putFloat(KEY_POSITION, state.value.position) } }
+    private val recheckOutput = Runnable { refreshOutput() }
+
+    /** Unsaved changes to the current output's settings. Main thread only. */
+    private var dirty = false
+    private val save = Runnable { saveNow() }
 
     init {
         audio.registerAudioDeviceCallback(deviceCallback, main)
@@ -98,37 +109,30 @@ class FaderController(private val app: Application) {
             },
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
-        _state.update { it.copy(route = currentRoute()) }
+        val output = currentOutput()
+        val device = settingsFor(output)
+        _state.update { it.copy(output = output, device = device, touched = !device.neutral) }
+        Log.i(TAG, "output: $output")
         refreshSystemVolume()
-        // After a restart the sound is at full level, so put the trim back at once.
+        // After a restart the sound is at full level, so put the settings back at once.
         apply(snap = true)
     }
 
     fun setEnabled(on: Boolean) {
         if (state.value.enabled == on) return
-        _state.update { it.copy(enabled = on) }
+        _state.update { it.copy(enabled = on, touched = !it.device.neutral) }
         prefs.edit { putBoolean(KEY_ENABLED, on) }
         apply()
         if (on) FaderService.start(app) else FaderService.stop(app)
     }
 
-    fun setPosition(position: Float) {
-        val clamped = position.coerceIn(0f, 1f)
-        if (clamped == state.value.position) return
-        _state.update { it.copy(position = clamped) }
-        apply()
-        main.removeCallbacks(savePosition)
-        main.postDelayed(savePosition, SAVE_DELAY_MS)
-    }
+    fun setPosition(position: Float) = changeDevice { it.copy(position = position.coerceIn(0f, 1f)) }
 
     /** Moves the fader by a fraction of its travel; equal nudges sound about equally big. */
     fun nudge(delta: Float) = setPosition(state.value.position + delta)
 
-    fun setBluetoothOnly(only: Boolean) {
-        if (state.value.bluetoothOnly == only) return
-        _state.update { it.copy(bluetoothOnly = only) }
-        prefs.edit { putBoolean(KEY_BT_ONLY, only) }
-        apply()
+    fun setEq(eq: EqSettings) = changeDevice {
+        it.copy(eq = eq.copy(gains = List(Eq.BANDS) { b -> Eq.snap(eq.gains.getOrElse(b) { 0f }) }))
     }
 
     fun setSystemVolume(index: Int) {
@@ -145,34 +149,86 @@ class FaderController(private val app: Application) {
 
     /** Re-reads everything the system may have changed while nobody was listening. */
     fun refresh() {
-        refreshRoute()
+        refreshOutput()
         refreshSystemVolume()
     }
 
     /** Debug hook, see [GainEngine.restrictTo]. */
     fun restrictBackend(backend: Backend?) = engine.restrictTo(backend)
 
+    private inline fun changeDevice(change: (DeviceSettings) -> DeviceSettings) {
+        val before = state.value.device
+        val after = change(before)
+        if (after == before) return
+        // Once attached, the effect stays until the output or the switch changes, even back at
+        // neutral settings: attaching or detaching it mid-song shifts the sound by the effect's
+        // delay, which is heard as a gap or a skip.
+        _state.update { it.copy(device = after, touched = it.touched || !after.neutral) }
+        apply()
+        // Dragging produces a stream of changes; the last one is what gets written.
+        dirty = true
+        main.removeCallbacks(save)
+        main.postDelayed(save, SAVE_DELAY_MS)
+    }
+
+    private fun saveNow() {
+        main.removeCallbacks(save)
+        if (!dirty) return
+        dirty = false
+        val s = state.value
+        store.save(s.output.key, s.device)
+    }
+
     private fun apply(snap: Boolean = false) {
         val s = state.value
-        engine.request(active = s.applying, gainDb = s.gainDb, snap = snap)
+        engine.request(
+            active = s.shaping,
+            gainDb = s.gainDb,
+            eq = s.eq.gains.takeIf { s.eq.enabled },
+            snap = snap,
+        )
     }
 
     private fun onRoutingMayHaveChanged() {
-        refreshRoute()
+        refreshOutput()
         // The device list updates a moment before routing actually switches over.
-        main.removeCallbacks(recheckRoute)
-        main.postDelayed(recheckRoute, ROUTE_RECHECK_MS)
+        main.removeCallbacks(recheckOutput)
+        main.postDelayed(recheckOutput, ROUTE_RECHECK_MS)
     }
 
-    private fun refreshRoute() {
-        val route = currentRoute()
-        val before = state.value
-        if (route == before.route) return
-        _state.update { it.copy(route = route) }
-        val after = state.value
-        Log.i(TAG, "route: $route")
-        // Earphones that have just connected must start at the trimmed level, not glide to it.
-        apply(snap = after.applying && !before.applying)
+    private fun refreshOutput() {
+        val output = currentOutput()
+        if (output == state.value.output) return
+        // What was just changed belongs to the output it was changed on.
+        saveNow()
+        val device = settingsFor(output)
+        _state.update { it.copy(output = output, device = device, touched = !device.neutral) }
+        Log.i(TAG, "output: $output, $device")
+        // Each output has its own system volume too.
+        refreshSystemVolume()
+        // The new output starts at its own settings rather than gliding there from the last
+        // one's: earphones that were turned down must not begin with a loud moment.
+        apply(snap = true)
+    }
+
+    private fun settingsFor(output: Output): DeviceSettings {
+        store.load(output.key)?.let { return it }
+        // Earlier versions kept a single fader level, meant for Bluetooth earphones unless
+        // "Bluetooth only" was switched off. The first output it applied to takes it over, so
+        // the earphones do not come back louder after the update.
+        if (prefs.contains(LEGACY_POSITION) &&
+            (output.kind == OutputKind.BLUETOOTH || !prefs.getBoolean(LEGACY_BT_ONLY, true))
+        ) {
+            val settings = DeviceSettings(position = prefs.getFloat(LEGACY_POSITION, 1f).coerceIn(0f, 1f))
+            prefs.edit {
+                remove(LEGACY_POSITION)
+                remove(LEGACY_BT_ONLY)
+            }
+            store.save(output.key, settings)
+            Log.i(TAG, "earlier fader level ${settings.position} now belongs to $output")
+            return settings
+        }
+        return DeviceSettings()
     }
 
     private fun refreshSystemVolume() {
@@ -182,35 +238,30 @@ class FaderController(private val app: Application) {
         _state.update { it.copy(systemVolume = volume, systemVolumeMin = min, systemVolumeMax = max) }
     }
 
-    private fun currentRoute(): Route {
+    private fun currentOutput(): Output {
         // Android 13+ can say where media would play right now, which also covers the user
-        // switching back to the phone speaker while earphones stay connected.
+        // moving the sound to another output while the old one stays connected.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val devices = try {
                 audio.getAudioDevicesForAttributes(MEDIA_ATTRIBUTES)
             } catch (t: Throwable) {
                 emptyList()
             }
-            if (devices.isNotEmpty()) {
-                val bluetooth = devices.firstOrNull { it.type in BLUETOOTH_MEDIA_TYPES }
-                return Route(bluetooth != null, (bluetooth ?: devices.first()).displayName())
-            }
+            Output.pick(devices)?.let { return it }
         }
-        // Older versions: a connected Bluetooth media device is where media goes.
-        val bluetooth = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
-            .firstOrNull { it.type in BLUETOOTH_MEDIA_TYPES }
-        return Route(bluetooth != null, bluetooth?.displayName())
+        // Older versions: the connected output Android prefers for media is where it goes.
+        return Output.pick(audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).toList(), mediaOnly = true)
+            ?: Output.SPEAKER
     }
-
-    private fun AudioDeviceInfo.displayName(): String? =
-        productName?.toString()?.trim()?.takeIf { it.isNotEmpty() }
 
     companion object {
         private const val TAG = "Fader"
 
         private const val KEY_ENABLED = "enabled"
-        private const val KEY_POSITION = "position"
-        private const val KEY_BT_ONLY = "bluetooth_only"
+
+        // From before settings were kept per output.
+        private const val LEGACY_POSITION = "position"
+        private const val LEGACY_BT_ONLY = "bluetooth_only"
 
         private const val SAVE_DELAY_MS = 400L
         private const val ROUTE_RECHECK_MS = 600L
@@ -224,15 +275,5 @@ class FaderController(private val app: Application) {
             .setUsage(AudioAttributes.USAGE_MEDIA)
             .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
             .build()
-
-        // Classic A2DP plus the LE Audio variants. Bluetooth SCO is the call channel and
-        // deliberately absent: Fader is for media.
-        private val BLUETOOTH_MEDIA_TYPES = setOf(
-            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
-            AudioDeviceInfo.TYPE_HEARING_AID,
-            AudioDeviceInfo.TYPE_BLE_HEADSET,
-            AudioDeviceInfo.TYPE_BLE_SPEAKER,
-            AudioDeviceInfo.TYPE_BLE_BROADCAST,
-        )
     }
 }

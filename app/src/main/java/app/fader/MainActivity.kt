@@ -58,7 +58,7 @@ class MainActivity : ComponentActivity() {
                     onPositionChange = controller::setPosition,
                     onNudge = controller::nudge,
                     onSystemVolumeChange = controller::setSystemVolume,
-                    onBluetoothOnlyChange = controller::setBluetoothOnly,
+                    onEqChange = controller::setEq,
                     onAddTile = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) ::addTile else null,
                     update = UpdateUi(
                         state = update,

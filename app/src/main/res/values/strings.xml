@@ -5,6 +5,7 @@
     <!-- Main screen -->
     <string name="switch_label">Fader on or off</string>
     <string name="settings">Settings</string>
+    <string name="equalizer">Equalizer</string>
     <string name="fader_label">Volume fader</string>
     <string name="percent_spoken">%1$d percent</string>
     <string name="unit_percent" formatted="false">%</string>
@@ -13,10 +14,8 @@
     <string name="nudge_up">Slightly louder</string>
     <string name="nudge_down">Slightly quieter</string>
 
-    <string name="status_off">Off — your earphones play at the system volume</string>
+    <string name="status_off">Off — sound plays at the system volume</string>
     <string name="status_active_on">Active on %1$s</string>
-    <string name="status_active">Active</string>
-    <string name="status_waiting">Waiting for Bluetooth earphones</string>
     <string name="status_starting">Starting…</string>
     <string name="status_failed">This phone refused the audio effect Fader needs</string>
     <string name="status_limited">Limited range on this phone: quietest is %1$s dB</string>
@@ -25,11 +24,33 @@
     <string name="system_volume_value">%1$d / %2$d</string>
     <string name="system_volume_hint">Sets the loudest level. The fader trims smoothly below it.</string>
 
+    <!-- Outputs -->
+    <string name="output_speaker">Phone speaker</string>
+    <string name="output_wired">Wired headphones</string>
+    <string name="output_bluetooth">Bluetooth audio</string>
+    <string name="output_usb">USB audio</string>
+    <string name="output_hdmi">HDMI</string>
+    <string name="output_other">Audio output</string>
+
+    <!-- Equalizer sheet -->
+    <string name="eq_switch">Equalizer on or off</string>
+    <string name="eq_for">Saved for %1$s</string>
+    <string name="eq_band_hz">%1$d Hz</string>
+    <string name="eq_band_khz">%1$d kHz</string>
+    <string name="eq_hint">Drag a band up or down. Each output keeps its own curve.</string>
+    <string name="eq_headroom">Boosts lower everything by %1$s dB, so the loudest band plays at the fader’s level and nothing clips.</string>
+    <string name="eq_unsupported">This phone’s audio effect cannot equalize. The fader still works.</string>
+    <string name="eq_preset_flat">Flat</string>
+    <string name="eq_preset_bass_boost">Bass boost</string>
+    <string name="eq_preset_bass_cut">Bass cut</string>
+    <string name="eq_preset_treble_boost">Treble boost</string>
+    <string name="eq_preset_treble_cut">Treble cut</string>
+    <string name="eq_preset_vocal">Vocal</string>
+    <string name="eq_preset_loudness">Loudness</string>
+
     <!-- Settings sheet -->
-    <string name="pref_bt_only">Bluetooth only</string>
-    <string name="pref_bt_only_summary">Leave the phone speaker and wired headphones untouched.</string>
     <string name="about_title">How it works</string>
-    <string name="about_body">Your earphones only understand a fixed number of volume steps. Fader turns the sound down on the phone before it is sent, in changes too small to hear, so you can stop anywhere between two steps. Set the system volume to the loudest you would want, then ride the fader.</string>
+    <string name="about_body">Your earphones only understand a fixed number of volume steps. Fader turns the sound down on the phone before it is sent, in changes too small to hear, so you can stop anywhere between two steps. Set the system volume to the loudest you would want, then ride the fader.\n\nEvery output, from the phone speaker to each pair of earphones, keeps its own fader level and equalizer. When the sound moves to another output, Fader switches to what you last used there.</string>
     <string name="about_engine">Audio engine: %1$s</string>
     <string name="about_engine_idle">not running</string>
     <string name="pref_tile">Quick Settings tile</string>
@@ -73,7 +94,6 @@
     <string name="channel_description">Shows the current level while Fader is shaping your volume.</string>
     <string name="notif_title">Fader · %1$d%%</string>
     <string name="notif_title_silent">Fader · silent</string>
-    <string name="notif_waiting">Paused until Bluetooth earphones connect</string>
     <string name="notif_action_down">Quieter</string>
     <string name="notif_action_up">Louder</string>
     <string name="notif_action_off">Turn off</string>

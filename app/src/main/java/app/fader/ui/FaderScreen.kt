@@ -28,6 +28,7 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
@@ -56,6 +57,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.sp
+import app.fader.EqSettings
 import app.fader.FaderState
 import app.fader.R
 import kotlin.math.roundToInt
@@ -74,39 +76,59 @@ fun FaderScreen(
     onPositionChange: (Float) -> Unit,
     onNudge: (Float) -> Unit,
     onSystemVolumeChange: (Int) -> Unit,
-    onBluetoothOnlyChange: (Boolean) -> Unit,
+    onEqChange: (EqSettings) -> Unit,
     /** Asks the system to add the Quick Settings tile; null where Android cannot (before 13). */
     onAddTile: (() -> Unit)?,
     update: UpdateUi,
 ) {
     var showSettings by rememberSaveable { mutableStateOf(false) }
-    val openSettings = { showSettings = true }
-    // A found update is announced by a dot on the settings button, where it can be installed.
-    val badge = update.available
+    var showEq by rememberSaveable { mutableStateOf(false) }
+    val actions = HeaderActions(
+        onOpenEq = { showEq = true },
+        onOpenSettings = { showSettings = true },
+        // A found update is announced by a dot on the settings button, where it can be installed.
+        settingsBadge = update.available,
+    )
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // A phone on its side is wide but short. Stacked, the fader would be left with almost
         // no travel, so there it gets the window's full height beside the other controls.
         if (maxWidth > maxHeight && maxWidth >= SideBySideMinWidth) {
-            SideBySide(state, onEnabledChange, onPositionChange, onNudge, onSystemVolumeChange, openSettings, badge)
+            SideBySide(state, onEnabledChange, onPositionChange, onNudge, onSystemVolumeChange, actions)
         } else {
-            Stacked(state, onEnabledChange, onPositionChange, onNudge, onSystemVolumeChange, openSettings, badge)
+            Stacked(state, onEnabledChange, onPositionChange, onNudge, onSystemVolumeChange, actions)
         }
     }
 
+    if (showEq) {
+        Sheet(onDismissRequest = { showEq = false }) { EqualizerSheet(state, onEqChange) }
+    }
     if (showSettings) {
-        ModalBottomSheet(
-            onDismissRequest = { showSettings = false },
-            // No half-open stop: it would cut the sheet off in a short window.
-            sheetState = rememberBottomSheetState(
-                initialValue = SheetValue.Hidden,
-                enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
-            ),
-        ) {
-            SettingsSheet(state, onBluetoothOnlyChange, onAddTile, update)
-        }
+        Sheet(onDismissRequest = { showSettings = false }) { SettingsSheet(state, onAddTile, update) }
     }
 }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Sheet(onDismissRequest: () -> Unit, content: @Composable () -> Unit) {
+    ModalBottomSheet(
+        onDismissRequest = onDismissRequest,
+        // No half-open stop: it would cut the sheet off in a short window.
+        sheetState = rememberBottomSheetState(
+            initialValue = SheetValue.Hidden,
+            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+        ),
+    ) {
+        content()
+    }
+}
+
+/** What the header's buttons open, and whether the settings button carries the update dot. */
+private class HeaderActions(
+    val onOpenEq: () -> Unit,
+    val onOpenSettings: () -> Unit,
+    val settingsBadge: Boolean,
+)
 
 /** Upright windows: everything in one column, the fader taking whatever height is left. */
 @Composable
@@ -116,18 +138,16 @@ private fun Stacked(
     onPositionChange: (Float) -> Unit,
     onNudge: (Float) -> Unit,
     onSystemVolumeChange: (Int) -> Unit,
-    onOpenSettings: () -> Unit,
-    settingsBadge: Boolean,
+    actions: HeaderActions,
 ) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets.navigationBars,
         topBar = {
             Header(
-                enabled = state.enabled,
+                state = state,
                 onEnabledChange = onEnabledChange,
-                onOpenSettings = onOpenSettings,
-                settingsBadge = settingsBadge,
+                actions = actions,
                 modifier = Modifier
                     .windowInsetsPadding(WindowInsets.statusBars)
                     .padding(start = 24.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
@@ -148,7 +168,7 @@ private fun Stacked(
             VerticalFader(
                 position = state.position,
                 onPositionChange = onPositionChange,
-                live = state.applying && state.engine.engaged,
+                live = state.live,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
@@ -169,8 +189,7 @@ private fun SideBySide(
     onPositionChange: (Float) -> Unit,
     onNudge: (Float) -> Unit,
     onSystemVolumeChange: (Int) -> Unit,
-    onOpenSettings: () -> Unit,
-    settingsBadge: Boolean,
+    actions: HeaderActions,
 ) {
     val safe = WindowInsets.safeDrawing.asPaddingValues()
     val direction = LocalLayoutDirection.current
@@ -199,7 +218,7 @@ private fun SideBySide(
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
                 Column {
-                    Header(state.enabled, onEnabledChange, onOpenSettings, settingsBadge)
+                    Header(state, onEnabledChange, actions)
                     StatusLine(state)
                 }
                 Box(Modifier.padding(vertical = 8.dp)) { Readout(state, onNudge) }
@@ -210,7 +229,7 @@ private fun SideBySide(
             VerticalFader(
                 position = state.position,
                 onPositionChange = onPositionChange,
-                live = state.applying && state.engine.engaged,
+                live = state.live,
                 modifier = Modifier
                     .fillMaxHeight()
                     .width(SideFaderWidth)
@@ -224,10 +243,9 @@ private fun SideBySide(
 
 @Composable
 private fun Header(
-    enabled: Boolean,
+    state: FaderState,
     onEnabledChange: (Boolean) -> Unit,
-    onOpenSettings: () -> Unit,
-    settingsBadge: Boolean,
+    actions: HeaderActions,
     modifier: Modifier = Modifier,
 ) {
     val switchLabel = stringResource(R.string.switch_label)
@@ -242,18 +260,26 @@ private fun Header(
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.weight(1f),
         )
-        IconButton(onClick = onOpenSettings) {
+        IconButton(onClick = actions.onOpenEq) {
+            Icon(
+                painter = painterResource(R.drawable.ic_tune),
+                contentDescription = stringResource(R.string.equalizer),
+                // Lit while the equalizer is shaping this output's sound.
+                tint = if (state.enabled && !state.eq.flat) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+            )
+        }
+        IconButton(onClick = actions.onOpenSettings) {
             BadgedBox(
                 badge = {
-                    if (settingsBadge) Badge(Modifier.semantics { contentDescription = badgeLabel })
+                    if (actions.settingsBadge) Badge(Modifier.semantics { contentDescription = badgeLabel })
                 },
             ) {
-                Icon(painterResource(R.drawable.ic_tune), contentDescription = stringResource(R.string.settings))
+                Icon(painterResource(R.drawable.ic_settings), contentDescription = stringResource(R.string.settings))
             }
         }
         Spacer(Modifier.width(8.dp))
         Switch(
-            checked = enabled,
+            checked = state.enabled,
             onCheckedChange = onEnabledChange,
             modifier = Modifier.semantics { contentDescription = switchLabel },
         )
@@ -263,25 +289,21 @@ private fun Header(
 @Composable
 private fun StatusLine(state: FaderState) {
     val colors = MaterialTheme.colorScheme
-    val failed = state.applying && state.engine.error != null
-    val live = state.applying && state.engine.engaged
     val text = when {
         !state.enabled -> stringResource(R.string.status_off)
-        !state.routed -> stringResource(R.string.status_waiting)
-        failed -> stringResource(R.string.status_failed)
-        !state.engine.engaged -> stringResource(R.string.status_starting)
-        state.route.bluetooth && state.route.name != null -> stringResource(R.string.status_active_on, state.route.name)
-        else -> stringResource(R.string.status_active)
+        state.failed -> stringResource(R.string.status_failed)
+        !state.live -> stringResource(R.string.status_starting)
+        else -> stringResource(R.string.status_active_on, outputLabel(state.output))
     }
     val tint = when {
-        failed -> colors.error
-        live -> colors.primary
+        state.failed -> colors.error
+        state.live -> colors.primary
         else -> colors.onSurfaceVariant
     }
     Column(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
-                painter = painterResource(R.drawable.ic_bluetooth),
+                painter = painterResource(outputIcon(state.output)),
                 contentDescription = null,
                 tint = tint,
                 modifier = Modifier.size(18.dp),
@@ -295,7 +317,7 @@ private fun StatusLine(state: FaderState) {
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        if (live && state.engine.limited) {
+        if (state.live && state.engine.engaged && state.engine.limited) {
             Text(
                 text = stringResource(R.string.status_limited, formatDb(state.engine.floorDb)),
                 style = MaterialTheme.typography.bodySmall,
@@ -310,7 +332,7 @@ private fun StatusLine(state: FaderState) {
 @Composable
 private fun Readout(state: FaderState, onNudge: (Float) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val ink = if (state.applying) colors.onBackground else colors.onSurfaceVariant
+    val ink = if (state.enabled) colors.onBackground else colors.onSurfaceVariant
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -393,7 +415,6 @@ private fun SystemVolume(state: FaderState, onChange: (Int) -> Unit, showHint: B
 @Composable
 private fun SettingsSheet(
     state: FaderState,
-    onBluetoothOnlyChange: (Boolean) -> Unit,
     onAddTile: (() -> Unit)?,
     update: UpdateUi,
 ) {
@@ -407,12 +428,6 @@ private fun SettingsSheet(
     ) {
         Text(stringResource(R.string.settings), style = MaterialTheme.typography.titleLarge)
         Spacer(Modifier.height(8.dp))
-        SwitchRow(
-            title = stringResource(R.string.pref_bt_only),
-            summary = stringResource(R.string.pref_bt_only_summary),
-            checked = state.bluetoothOnly,
-            onCheckedChange = onBluetoothOnlyChange,
-        )
         TileRow(onAddTile)
         UpdateRow(update)
         HorizontalDivider(Modifier.padding(vertical = 16.dp), color = colors.outlineVariant)
@@ -460,27 +475,3 @@ private fun TileRow(onAddTile: (() -> Unit)?) {
     }
 }
 
-@Composable
-private fun SwitchRow(title: String, summary: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            Text(
-                text = summary,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Spacer(Modifier.width(16.dp))
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            modifier = Modifier.semantics { contentDescription = title },
-        )
-    }
-}

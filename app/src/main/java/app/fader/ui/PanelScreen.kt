@@ -148,7 +148,7 @@ private fun PanelFader(state: FaderState, onPositionChange: (Float) -> Unit, mod
     VerticalFader(
         position = state.position,
         onPositionChange = onPositionChange,
-        live = state.applying && state.engine.engaged,
+        live = state.live,
         modifier = modifier,
         capAtEdge = true,
     )
@@ -233,15 +233,11 @@ private fun WidePanel(
 private fun PanelHeader(state: FaderState, onEnabledChange: (Boolean) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val switchLabel = stringResource(R.string.switch_label)
-    val failed = state.applying && state.engine.error != null
-    val live = state.applying && state.engine.engaged
     val status = when {
         !state.enabled -> stringResource(R.string.panel_off)
-        !state.routed -> stringResource(R.string.status_waiting)
-        failed -> stringResource(R.string.panel_failed)
-        !state.engine.engaged -> stringResource(R.string.status_starting)
-        state.route.bluetooth && state.route.name != null -> stringResource(R.string.status_active_on, state.route.name)
-        else -> stringResource(R.string.status_active)
+        state.failed -> stringResource(R.string.panel_failed)
+        !state.live -> stringResource(R.string.status_starting)
+        else -> stringResource(R.string.status_active_on, outputLabel(state.output))
     }
     Column(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -261,8 +257,8 @@ private fun PanelHeader(state: FaderState, onEnabledChange: (Boolean) -> Unit) {
             text = status,
             style = MaterialTheme.typography.bodySmall,
             color = when {
-                failed -> colors.error
-                live -> colors.primary
+                state.failed -> colors.error
+                state.live -> colors.primary
                 else -> colors.onSurfaceVariant
             },
             maxLines = 2,
@@ -284,7 +280,7 @@ private fun PanelReadout(state: FaderState) {
                     fontWeight = FontWeight.Light,
                     fontFeatureSettings = "tnum",
                 ),
-                color = if (state.applying) colors.onSurface else colors.onSurfaceVariant,
+                color = if (state.enabled) colors.onSurface else colors.onSurfaceVariant,
             )
             Text(
                 text = stringResource(R.string.unit_percent),

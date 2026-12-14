@@ -14,6 +14,8 @@ data class EngineStatus(
     val backend: String? = null,
     /** Quietest level the attached stage can reach. */
     val floorDb: Float = GainEffects.MUTE_DB,
+    /** False when the attached stage has no equalizer bands. */
+    val equalizes: Boolean = true,
     val error: String? = null,
 ) {
     /** True when the stage cannot fade all the way to silence (the Equalizer fallback). */
@@ -21,12 +23,11 @@ data class EngineStatus(
 }
 
 /**
- * Owns the system-wide gain stage and moves it towards the requested level.
+ * Owns the system-wide gain stage and moves it towards the requested level and equalizer curve.
  *
- * The gain is never jumped while audible: every change is broken into steps of at most a
- * decibel or so, a hundred times a second, which the ear hears as one continuous glide.
- * All effect calls happen on a private thread, so dragging the fader never waits on the
- * audio server.
+ * Nothing is jumped while audible: every change is broken into steps of at most a decibel or
+ * so, a hundred times a second, which the ear hears as one continuous glide. All effect calls
+ * happen on a private thread, so dragging the fader or a band never waits on the audio server.
  */
 class GainEngine(private val onStatus: (EngineStatus) -> Unit) {
 
@@ -37,6 +38,7 @@ class GainEngine(private val onStatus: (EngineStatus) -> Unit) {
     private val lock = Any()
     private var wantActive = false
     private var wantDb = 0f
+    private var wantEq: List<Float>? = null
     private var snapPending = false
     private var onlyBackend: Backend? = null
     private var reopenPending = false
@@ -44,20 +46,24 @@ class GainEngine(private val onStatus: (EngineStatus) -> Unit) {
     // What the audio server has; engine thread only.
     private var effect: GainEffect? = null
     private var appliedDb = 0f
+    private var appliedEq = FloatArray(0)
     private var ramping = false
     private var retryMs = RETRY_MIN_MS
     private var lastStatus = EngineStatus()
 
     /**
      * @param active whether the gain stage should be in the signal path at all. Going inactive
-     *   fades back up to the untouched level and then detaches.
-     * @param snap apply the level at once instead of gliding to it. Used when earphones have
-     *   just connected, where gliding down from full level would start with a loud moment.
+     *   fades back up to the untouched level and flat response, and then detaches.
+     * @param eq the equalizer's band settings (see [Eq]), or null for a flat response.
+     * @param snap apply the level and curve at once instead of gliding to them. Used when the
+     *   sound has just moved to another output, which should start at its own settings rather
+     *   than glide there from the last one's.
      */
-    fun request(active: Boolean, gainDb: Float, snap: Boolean = false) {
+    fun request(active: Boolean, gainDb: Float, eq: List<Float>?, snap: Boolean = false) {
         synchronized(lock) {
             wantActive = active
             wantDb = gainDb
+            wantEq = eq
             if (snap) snapPending = true
         }
         handler.post(wake)
@@ -86,12 +92,14 @@ class GainEngine(private val onStatus: (EngineStatus) -> Unit) {
     private fun tick() {
         val active: Boolean
         val requestedDb: Float
+        val requestedEq: List<Float>?
         val snap: Boolean
         val only: Backend?
         val reopen: Boolean
         synchronized(lock) {
             active = wantActive
             requestedDb = wantDb
+            requestedEq = wantEq
             snap = snapPending
             snapPending = false
             only = onlyBackend
@@ -115,8 +123,10 @@ class GainEngine(private val onStatus: (EngineStatus) -> Unit) {
             }
             effect = fx
             appliedDb = 0f
+            // A new stage starts flat.
+            appliedEq = FloatArray(fx.eqCentersHz.size)
             fresh = true
-            Log.i(TAG, "gain stage attached: ${fx.name}, floor ${fx.floorDb} dB")
+            Log.i(TAG, "gain stage attached: ${fx.name}, floor ${fx.floorDb} dB, ${appliedEq.size} EQ bands")
         }
 
         val goal = when {
@@ -125,10 +135,23 @@ class GainEngine(private val onStatus: (EngineStatus) -> Unit) {
             else -> max(requestedDb, fx.floorDb)
         }
         val next = if (snap) goal else glide(appliedDb, goal, if (active) MAX_STEP_DB else RELEASE_STEP_DB)
+
+        val eqGoal = if (active && requestedEq != null && appliedEq.isNotEmpty()) {
+            Eq.targets(requestedEq, fx.eqCentersHz)
+        } else {
+            FloatArray(appliedEq.size)
+        }
+        val eqNext = FloatArray(eqGoal.size) { b ->
+            if (snap) eqGoal[b] else step(appliedEq[b], eqGoal[b], EQ_STEP_DB)
+        }
+
         try {
             if (fresh || next != appliedDb) fx.setGainDb(next)
-            // A new stage is given its level before it is switched on, so it never passes
-            // a single buffer at the wrong volume.
+            for (b in eqNext.indices) {
+                if (eqNext[b] != appliedEq[b]) fx.setEqBand(b, eqNext[b])
+            }
+            // A new stage is given its level and curve before it is switched on, so it never
+            // passes a single buffer at the wrong volume.
             if (fresh) fx.setEnabled(true)
         } catch (t: Throwable) {
             close()
@@ -136,10 +159,11 @@ class GainEngine(private val onStatus: (EngineStatus) -> Unit) {
             return
         }
         appliedDb = next
+        appliedEq = eqNext
         retryMs = RETRY_MIN_MS
         if (fresh) publish()
 
-        if (next != goal) {
+        if (next != goal || !eqNext.contentEquals(eqGoal)) {
             handler.postDelayed(tickAgain, TICK_MS)
             return
         }
@@ -156,6 +180,12 @@ class GainEngine(private val onStatus: (EngineStatus) -> Unit) {
         if (abs(gap) <= ARRIVE_DB) return goal
         val move = (gap * EASE).coerceIn(-maxStep, maxStep)
         return from + if (abs(move) < ARRIVE_DB) sign(gap) * ARRIVE_DB else move
+    }
+
+    /** One step of at most [maxStep] dB from [current] towards [goal], landing on it exactly. */
+    private fun step(current: Float, goal: Float, maxStep: Float): Float {
+        val gap = goal - current
+        return if (abs(gap) <= maxStep) goal else current + sign(gap) * maxStep
     }
 
     private fun settle() {
@@ -199,6 +229,7 @@ class GainEngine(private val onStatus: (EngineStatus) -> Unit) {
         val fx = effect ?: return
         effect = null
         appliedDb = 0f
+        appliedEq = FloatArray(0)
         try {
             fx.setEnabled(false)
         } catch (_: Throwable) {
@@ -216,6 +247,7 @@ class GainEngine(private val onStatus: (EngineStatus) -> Unit) {
             engaged = fx != null,
             backend = fx?.name,
             floorDb = fx?.floorDb ?: GainEffects.MUTE_DB,
+            equalizes = fx == null || fx.eqCentersHz.isNotEmpty(),
             error = error,
         )
         if (status != lastStatus) {
@@ -234,6 +266,7 @@ class GainEngine(private val onStatus: (EngineStatus) -> Unit) {
         private const val EASE = 0.3f
         private const val MAX_STEP_DB = 1.5f       // 150 dB/s while following the fader
         private const val RELEASE_STEP_DB = 0.4f   // 40 dB/s when handing the volume back
+        private const val EQ_STEP_DB = 1f          // 100 dB/s for each equalizer band
         private const val ARRIVE_DB = 0.02f
         private const val WATCHDOG_MS = 3_000L
         private const val RETRY_MIN_MS = 500L

@@ -1,6 +1,7 @@
 # Fader
 
-Smooth, continuous volume control for Bluetooth earphones on Android.
+Smooth, continuous volume control and an equalizer for Android, with settings for each audio
+output: Bluetooth earphones, wired headphones, USB audio, the phone speaker.
 
 Bluetooth earphones only understand a fixed number of volume steps, and the gap between two
 steps is often too big: one is a little too quiet, the next a little too loud. Fader adds a
@@ -10,10 +11,11 @@ second volume control that can rest anywhere in between.
 
 - The **system volume** keeps setting the loudest level. Fader does not replace it and does
   not intercept the phone's volume buttons.
-- The **fader** turns the sound down from there, on the phone, before it is sent to the
-  earphones. It uses Android's `DynamicsProcessing` audio effect on the output mix (audio
-  session 0), so it applies to media from every app.
-- Gain changes are ramped on their own thread in 10 ms ticks rather than applied in one jump.
+- The **fader** turns the sound down from there, on the phone, before it reaches the output.
+  It uses Android's `DynamicsProcessing` audio effect on the output mix (audio session 0), so
+  it applies to media from every app.
+- Gain and equalizer changes are ramped on their own thread in 10 ms ticks rather than applied
+  in one jump.
 
 The fader's scale is `gain = 40 · log10(position)` dB, which feels roughly even to the ear:
 
@@ -28,12 +30,30 @@ The fader's scale is `gain = 40 · log10(position)` dB, which feels roughly even
 
 Typical use: set the system volume to the loudest you would want, then ride the fader.
 
+The **equalizer** has ten bands an octave apart, from 31 Hz to 16 kHz, each from −12 to +12 dB.
+Between the bands the response follows a smooth curve through their settings that never
+overshoots them. Boosts are taken out of the headroom: when a band is raised, everything is
+lowered by the highest band's boost, so the loudest part of the spectrum plays at the fader's
+level and nothing clips. On the audio effect the curve is applied in 30 bands a third of an
+octave wide, from 20 Hz to 20 kHz, ahead of the fader's gain. The effect works on blocks of
+2048 samples, about 21 Hz per frequency bin, so that the lowest bands can be told apart.
+
+Every output keeps its own fader level and equalizer. When the sound moves to another output,
+Fader switches to what was last used there at once, without a glide, so earphones that were
+turned down never start with a loud moment. An output Fader has not seen before starts at 100%
+with the equalizer off, and Fader leaves it untouched: the audio effect joins an output's path
+only once its settings change something, and then stays until the sound moves elsewhere or
+Fader is switched off. Adding or removing the effect shifts the sound by its delay (see
+Limitations), which would be heard as a gap or a skip mid-song.
+
 ## Features
 
 - Vertical fader with a dB scale, a percent readout and ± buttons for half-percent moves
 - System volume slider on the same screen
-- **Bluetooth only** (on by default): the phone speaker and wired headphones are left untouched,
-  and the trim engages when Bluetooth earphones connect
+- Ten-band equalizer with presets (Flat, Bass boost and cut, Treble boost and cut, Vocal,
+  Loudness), drawn as its response curve; drag a band's point up or down
+- Settings kept per output: each pair of Bluetooth earphones, each USB audio device, wired
+  headphones and the phone speaker. The status line names the output in use.
 - A small fader panel that slides in over whatever app you are using, so you can change the
   level without leaving it. Open it from the Fader tile in Quick Settings or by tapping Fader's
   notification; tap outside it or go back to close it. Add the tile from Fader's settings
@@ -43,8 +63,8 @@ Typical use: set the system volume to the loudest you would want, then ride the 
   away, it comes straight back.
 - Starts again after a reboot or an app update if it was on
 - Updates itself from this repository's GitHub releases. It checks once a day when you open
-  it; a dot on the settings button means a new version is out, and the settings sheet has the
-  Update button. Android asks before installing, and refuses an update that is not signed
+  it; a dot on the settings (gear) button means a new version is out, and the settings sheet
+  has the Update button. Android asks before installing, and refuses an update that is not signed
   with the same key as the installed app.
 - Portrait and landscape layouts; sideways, the fader takes the full height beside the other controls
 - Light and dark themes
@@ -53,7 +73,8 @@ Typical use: set the system volume to the loudest you would want, then ride the 
 
 - Android 9 (API 28) or newer
 - A phone that provides the `DynamicsProcessing` effect. Without it Fader falls back to the
-  `Equalizer` effect, which is coarse, only reaches about −15 dB and is not guaranteed flat.
+  `Equalizer` effect, which is coarse, only reaches about −15 dB, is not guaranteed flat and
+  follows the equalizer curve only roughly.
 
 Tested on one setup only: a Xiaomi 17 (HyperOS 4, Android 17) with Sony WH-1000XM4 headphones
 over A2DP.
@@ -113,22 +134,29 @@ install apps, on Android's own settings page.
 
 ## Measured accuracy
 
-On the test setup, the level the phone hands to the Bluetooth output follows the scale within
-0.1 dB:
+On the test setup, with −20 dBFS test tones, the level the phone hands to the Bluetooth output
+follows the fader's scale within 0.1 dB at 11 frequencies from 40 Hz to 20 kHz and at fader
+positions from 100% down to 3% (0 dB to −61 dB). At 0% the output drops to its noise floor.
 
-- at 13 tone frequencies from 40 Hz to 22 kHz
-- at fader positions from 100% down to 3% (0 dB to −61 dB)
-- for loud and quiet signals alike (−3 dBFS and −40 dBFS tones, checked at 40 Hz, 1 kHz and
-  10 kHz)
+The equalizer, at 19 frequencies from 31 Hz to 16 kHz (the band centres and halfway between):
 
-At 0% the output drops to its noise floor. These are signal levels read from the phone's audio
-server, not acoustic measurements at the earphones.
+- a flat curve leaves the level unchanged within 0.1 dB
+- one band raised or lowered by 6 dB, and the Bass boost preset, follow the curve within 0.5 dB
+- a curve that alternates +6 and −6 dB from band to band, steeper than any preset, follows it
+  within 1 dB from 250 Hz up. Below that the blocks are too short to resolve it: the dips and
+  peaks come out up to 5 dB shallower at 44 and 63 Hz.
 
-Getting there took a workaround. With some of its stages left unused, `DynamicsProcessing` on
-this phone was neither flat nor accurate: its input gain cut bass by twice the requested
-decibels and left treble untouched. Fader therefore declares every stage in use, sets each one
-neutral, and applies the gain on the limiter's post gain. The reasoning is in
-[GainEffect.kt](app/src/main/java/app/fader/audio/GainEffect.kt).
+These are signal levels read from the phone's audio server, not acoustic measurements at the
+earphones.
+
+Getting there took two workarounds. `DynamicsProcessing` comes in two variants, and on this
+phone the one that favours time resolution ignored every equalizer band from the sixth on;
+with some of its stages left unused it was also neither flat nor accurate, its input gain
+cutting bass by twice the requested decibels. Fader therefore uses the variant that favours
+frequency resolution, the only one Android's own code implements, declares every stage in use,
+sets each one neutral, applies the gain on the limiter's post gain and asks for 2048-sample
+blocks instead of the default 512, which could not separate the 31 and 63 Hz bands. The
+reasoning is in [GainEffect.kt](app/src/main/java/app/fader/audio/GainEffect.kt).
 
 ## Testing on your own device
 
@@ -144,6 +172,11 @@ The script plays a quiet test tone, moves the fader through its range at each fr
 prints how far each reading is from the scale. It refuses to start, and stops, if media is not
 routed to Bluetooth. It needs bash (Git Bash works on Windows) and takes about 20 seconds per
 frequency.
+
+`tools/eq-sweep.sh` checks the equalizer the same way: at the band centres and halfway between
+them, it applies a flat curve, a single band raised and lowered, the bass boost and a zigzag, and
+prints how far each reading is from the curve the app computes. It takes about 10 seconds per
+frequency and leaves the Bluetooth output's equalizer off and flat.
 
 The debug build can also be driven directly:
 
@@ -165,9 +198,14 @@ See [DebugReceiver.kt](app/src/debug/java/app/fader/debug/DebugReceiver.kt) for 
 - **The cut is digital.** A very low fader setting under a high system volume uses less of the
   Bluetooth codec's resolution. Keep the system volume near the loudest you want and the fader
   in its upper range.
+- **It delays the sound by about 45 ms** on outputs where its effect is in use: the effect works
+  on 2048-sample blocks. Video players do not know about it, so the sound runs that much behind
+  the picture, below the lag that is usually noticed.
 - **One app at a time.** If another app takes control of `DynamicsProcessing` on the output
   mix, such as a system-wide equaliser, Fader's trim stops. Fader checks every few seconds
   and tries to re-attach.
+- **The headphone jack is one output.** It cannot tell one pair of wired headphones from another,
+  so they all share one set of settings. Bluetooth devices are told apart by name.
 - **Media playback only.** Phone calls have not been tested.
 - **Updates come from GitHub.** Where GitHub is slow or blocked, checking and downloading fail;
   the rest of the app works as before.
@@ -176,11 +214,12 @@ See [DebugReceiver.kt](app/src/debug/java/app/fader/debug/DebugReceiver.kt) for 
 
 | Path | Contents |
 |---|---|
-| `app/src/main/java/app/fader/audio/` | Gain effect, ramping engine and the fader's scale |
-| `app/src/main/java/app/fader/FaderController.kt` | State, audio route detection, system volume |
+| `app/src/main/java/app/fader/audio/` | Gain effect, ramping engine, the fader's scale and the equalizer curve |
+| `app/src/main/java/app/fader/FaderController.kt` | State, output detection, system volume |
+| `app/src/main/java/app/fader/Output.kt`, `DeviceSettings.kt` | Outputs and the settings kept for each |
 | `app/src/main/java/app/fader/PanelActivity.kt` | The panel over other apps |
 | `app/src/main/java/app/fader/service/` | Foreground service, Quick Settings tile and boot receiver |
 | `app/src/main/java/app/fader/update/` | Updates from GitHub releases |
-| `app/src/main/java/app/fader/ui/` | Compose screens (main and panel), fader control and theme |
+| `app/src/main/java/app/fader/ui/` | Compose screens (main, equalizer and panel), fader control and theme |
 | `app/src/debug/` | Test tone, effect probe and adb receiver (debug builds only) |
-| `tools/band-sweep.sh` | On-device accuracy check |
+| `tools/band-sweep.sh`, `tools/eq-sweep.sh` | On-device accuracy checks of the fader and the equalizer |
