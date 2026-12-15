@@ -58,6 +58,8 @@ Limitations), which would be heard as a gap or a skip mid-song.
   level without leaving it. Open it from the Fader tile in Quick Settings or by tapping Fader's
   notification; tap outside it or go back to close it. Add the tile from Fader's settings
   (Android 13+) or from the Quick Settings edit screen. The tile also shows the current dB.
+  The notification's Quieter and Louder buttons, shown when it is expanded, change the level
+  without opening anything.
 - Keeps working with the app closed, through a foreground service whose notification has
   Quieter, Louder and Turn off actions. The notification stays while Fader is on: swiped
   away, it comes straight back.
@@ -206,6 +208,10 @@ See [DebugReceiver.kt](app/src/debug/java/app/fader/debug/DebugReceiver.kt) for 
   and tries to re-attach.
 - **The headphone jack is one output.** It cannot tell one pair of wired headphones from another,
   so they all share one set of settings. Bluetooth devices are told apart by name.
+- **The panel from the notification can pause videos.** It opens as a screen of its own, and
+  some video apps pause when another screen comes over them while they play on the phone's
+  speaker (Douyin does; on headphones it plays on). The tile's panel and the notification's
+  Quieter and Louder buttons leave the app playing.
 - **Media playback only.** Phone calls have not been tested.
 - **Updates come from GitHub.** Where GitHub is slow or blocked, checking and downloading fail;
   the rest of the app works as before.
@@ -217,7 +223,7 @@ See [DebugReceiver.kt](app/src/debug/java/app/fader/debug/DebugReceiver.kt) for 
 | `app/src/main/java/app/fader/audio/` | Gain effect, ramping engine, the fader's scale and the equalizer curve |
 | `app/src/main/java/app/fader/FaderController.kt` | State, output detection, system volume |
 | `app/src/main/java/app/fader/Output.kt`, `DeviceSettings.kt` | Outputs and the settings kept for each |
-| `app/src/main/java/app/fader/PanelActivity.kt` | The panel over other apps |
+| `app/src/main/java/app/fader/PanelActivity.kt`, `PanelDialog.kt` | The panel over other apps, from the notification and from the tile |
 | `app/src/main/java/app/fader/service/` | Foreground service, Quick Settings tile and boot receiver |
 | `app/src/main/java/app/fader/update/` | Updates from GitHub releases |
 | `app/src/main/java/app/fader/ui/` | Compose screens (main, equalizer and panel), fader control and theme |

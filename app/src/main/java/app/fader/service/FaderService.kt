@@ -106,7 +106,10 @@ class FaderService : Service() {
         }
         val text = getString(R.string.status_active_on, content.output)
         // Tapping the notification opens the panel over the current app; the main screen is
-        // one button further, in the panel.
+        // one button further, in the panel. Being an activity, the panel pauses the app in front,
+        // and some video apps stop playing then while on the speaker (Douyin does; on headphones
+        // it plays on). The Quieter and Louder buttons below and the tile's panel leave that app
+        // running.
         val open = PendingIntent.getActivity(
             this, 0, PanelActivity.intent(this), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
@@ -157,9 +160,14 @@ class FaderService : Service() {
         private const val ACTION_TURN_OFF = "app.fader.action.TURN_OFF"
         private const val ACTION_REPOST = "app.fader.action.REPOST"
 
-        fun start(context: Context) {
+        fun start(context: Context) = start(context, null)
+
+        /** Puts the notification up again, for when notifications have just been allowed. */
+        fun repost(context: Context) = start(context, ACTION_REPOST)
+
+        private fun start(context: Context, action: String?) {
             try {
-                ContextCompat.startForegroundService(context, Intent(context, FaderService::class.java))
+                ContextCompat.startForegroundService(context, Intent(context, FaderService::class.java).setAction(action))
             } catch (e: RuntimeException) {
                 // Android refuses foreground starts from the background in some situations.
                 // The trim still applies while the process lives; opening the app starts it properly.

@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -67,91 +69,158 @@ private val KnobRadius = 7.dp
 
 private val AxisMarks = listOf(12, 6, 0, -6, -12)
 
+/** Narrowest sheet in which the graph goes beside the other controls rather than under them. */
+private val SideBySideMinWidth = 480.dp
+
+/** The column beside the graph in a wide, short sheet. */
+private val SideColumnWidth = 232.dp
+
 /**
  * The equalizer of the output media is playing on. Each output keeps its own curve; moving a
  * band or choosing a preset switches the equalizer on.
  */
 @Composable
 internal fun EqualizerSheet(state: FaderState, onEqChange: (EqSettings) -> Unit) {
-    val colors = MaterialTheme.colorScheme
     val eq = state.eq
-    val switchLabel = stringResource(R.string.eq_switch)
+    val onGainsChange = { gains: List<Float> -> onEqChange(EqSettings(enabled = true, gains = gains)) }
     BoxWithConstraints {
-        // As tall as comfortable for dragging, without pushing the rest off a short screen.
-        val graphHeight = if (maxHeight == Dp.Infinity) 240.dp else (maxHeight * 0.45f).coerceIn(150.dp, 280.dp)
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(bottom = 24.dp),
-        ) {
+        // A phone on its side leaves the sheet wide but short. Stacked, the graph would get
+        // little height or push the rest off screen, so there it takes the full height beside
+        // the other controls, as the fader does on the main screen.
+        if (maxHeight != Dp.Infinity && maxWidth > maxHeight && maxWidth >= SideBySideMinWidth) {
             Row(
-                modifier = Modifier.padding(horizontal = 24.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                Modifier
+                    .fillMaxWidth()
+                    .height(maxHeight)
+                    .padding(start = 24.dp, end = 16.dp, bottom = 16.dp)
             ) {
-                Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.equalizer), style = MaterialTheme.typography.titleLarge)
-                    Text(
-                        text = stringResource(R.string.eq_for, outputLabel(state.output)),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                // Scrolls only when the window is too short to show it all.
+                Column(
+                    Modifier
+                        .width(SideColumnWidth)
+                        .fillMaxHeight()
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    EqHeader(state, onEqChange)
+                    Spacer(Modifier.height(12.dp))
+                    Presets(eq, onEqChange, wrap = true)
                 }
                 Spacer(Modifier.width(16.dp))
-                Switch(
-                    checked = eq.enabled,
-                    onCheckedChange = { onEqChange(eq.copy(enabled = it)) },
-                    modifier = Modifier.semantics { contentDescription = switchLabel },
-                )
+                // The note goes under the graph: under the presets it would be scrolled out of sight.
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                ) {
+                    EqGraph(
+                        gains = eq.gains,
+                        enabled = eq.enabled,
+                        onGainsChange = onGainsChange,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    EqNote(state, Modifier.padding(start = AxisWidth))
+                }
             }
-            Spacer(Modifier.height(12.dp))
-            Presets(eq, onEqChange)
-            Spacer(Modifier.height(12.dp))
-            EqGraph(
-                gains = eq.gains,
-                enabled = eq.enabled,
-                onGainsChange = { onEqChange(EqSettings(enabled = true, gains = it)) },
+        } else {
+            // As tall as comfortable for dragging, without pushing the rest off the screen.
+            val graphHeight = if (maxHeight == Dp.Infinity) 240.dp else (maxHeight * 0.45f).coerceIn(150.dp, 280.dp)
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .height(graphHeight),
-            )
-            Spacer(Modifier.height(12.dp))
-            val headroom = Eq.headroomDb(eq.gains)
-            val (note, noteColor) = when {
-                state.engine.engaged && !state.engine.equalizes ->
-                    stringResource(R.string.eq_unsupported) to colors.error
-                eq.enabled && headroom > 0f ->
-                    stringResource(R.string.eq_headroom, formatDb(headroom)) to colors.onSurfaceVariant
-                else -> stringResource(R.string.eq_hint) to colors.onSurfaceVariant
+                    .verticalScroll(rememberScrollState())
+                    .padding(bottom = 24.dp),
+            ) {
+                EqHeader(state, onEqChange, Modifier.padding(horizontal = 24.dp))
+                Spacer(Modifier.height(12.dp))
+                Presets(eq, onEqChange, wrap = false)
+                Spacer(Modifier.height(12.dp))
+                EqGraph(
+                    gains = eq.gains,
+                    enabled = eq.enabled,
+                    onGainsChange = onGainsChange,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .height(graphHeight),
+                )
+                Spacer(Modifier.height(12.dp))
+                EqNote(state, Modifier.padding(horizontal = 24.dp))
             }
-            Text(
-                text = note,
-                style = MaterialTheme.typography.bodySmall,
-                color = noteColor,
-                modifier = Modifier.padding(horizontal = 24.dp),
-            )
         }
     }
 }
 
+/** Title, the output the curve is saved for, and the on/off switch. */
 @Composable
-private fun Presets(eq: EqSettings, onEqChange: (EqSettings) -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(PaddingValues(horizontal = 24.dp)),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
+private fun EqHeader(state: FaderState, onEqChange: (EqSettings) -> Unit, modifier: Modifier = Modifier) {
+    val eq = state.eq
+    val switchLabel = stringResource(R.string.eq_switch)
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.equalizer), style = MaterialTheme.typography.titleLarge)
+            Text(
+                text = stringResource(R.string.eq_for, outputLabel(state.output)),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(16.dp))
+        Switch(
+            checked = eq.enabled,
+            onCheckedChange = { onEqChange(eq.copy(enabled = it)) },
+            modifier = Modifier.semantics { contentDescription = switchLabel },
+        )
+    }
+}
+
+/** What the boosts cost in level, or how to use the graph, or that this phone cannot equalize. */
+@Composable
+private fun EqNote(state: FaderState, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val eq = state.eq
+    val headroom = Eq.headroomDb(eq.gains)
+    val (note, noteColor) = when {
+        state.engine.engaged && !state.engine.equalizes ->
+            stringResource(R.string.eq_unsupported) to colors.error
+        eq.enabled && headroom > 0f ->
+            stringResource(R.string.eq_headroom, formatDb(headroom)) to colors.onSurfaceVariant
+        else -> stringResource(R.string.eq_hint) to colors.onSurfaceVariant
+    }
+    Text(text = note, style = MaterialTheme.typography.bodySmall, color = noteColor, modifier = modifier)
+}
+
+/**
+ * @param wrap lay the presets out in as many rows as they need, for a narrow column; otherwise
+ *   one row that scrolls sideways, running to the sheet's edges.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Presets(eq: EqSettings, onEqChange: (EqSettings) -> Unit, wrap: Boolean) {
+    val chips = @Composable {
         for (preset in EqPreset.entries) {
             FilterChip(
                 selected = eq.enabled && eq.gains == preset.gains,
                 onClick = { onEqChange(EqSettings(enabled = true, gains = preset.gains)) },
                 label = { Text(stringResource(preset.label)) },
             )
+        }
+    }
+    if (wrap) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { chips() }
+    } else {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(PaddingValues(horizontal = 24.dp)),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            chips()
         }
     }
 }

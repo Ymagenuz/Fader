@@ -38,9 +38,15 @@ class MainActivity : ComponentActivity() {
     /** Set while the user is on Android's page for letting Fader install updates. */
     private var installWhenAllowed = false
 
-    // The result doesn't matter: without the permission Fader still runs, just without its notification.
+    /** Whether this screen has asked for the notification permission since it was created. */
+    private var askedForNotifications = false
+
+    // Without the permission Fader still runs, just without its notification. With it, the
+    // notification the service posted while blocked has to be put up again to show.
     private val notificationPermission =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted && controller.state.value.enabled) FaderService.repost(this)
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -86,8 +92,15 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         controller.refresh()
-        // Covers a start the system refused while the app was in the background (e.g. after boot).
-        if (controller.state.value.enabled) FaderService.start(this)
+        if (controller.state.value.enabled) {
+            // Covers a start the system refused while the app was in the background (e.g. after boot).
+            FaderService.start(this)
+            // Fader can be on with its notification blocked: switched on before the permission was
+            // given, or the permission taken back since. Without it the notification and its
+            // controls never show, so ask again here, once per visit. Android stops showing the
+            // request by itself after the user has turned it down twice.
+            if (!askedForNotifications) askForNotifications()
+        }
         updates.checkIfDue()
     }
 
@@ -101,8 +114,12 @@ class MainActivity : ComponentActivity() {
 
     private fun setEnabled(on: Boolean) {
         controller.setEnabled(on)
-        if (on &&
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        if (on) askForNotifications()
+    }
+
+    private fun askForNotifications() {
+        askedForNotifications = true
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)

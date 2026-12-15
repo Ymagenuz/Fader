@@ -29,9 +29,12 @@ class PanelActivity : ComponentActivity() {
     private val controller by lazy { fader }
     private val shown = MutableTransitionState(false)
 
-    // As on the main screen: without the permission Fader still runs, just without its notification.
+    // As on the main screen: without the permission Fader still runs, just without its notification,
+    // and once it is given the notification is put up again.
     private val notificationPermission =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted && controller.state.value.enabled) FaderService.repost(this)
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()

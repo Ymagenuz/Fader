@@ -2,11 +2,13 @@ package app.fader.service
 
 import android.annotation.SuppressLint
 import android.app.PendingIntent
+import android.content.Intent
 import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import app.fader.FaderState
-import app.fader.PanelActivity
+import app.fader.MainActivity
+import app.fader.PanelDialog
 import app.fader.R
 import app.fader.fader
 import app.fader.ui.formatDb
@@ -50,10 +52,18 @@ class FaderTileService : TileService() {
         if (isLocked) unlockAndRun(::openPanel) else openPanel()
     }
 
+    /**
+     * Shows the panel as the tile's own dialog, which closes Quick Settings and needs no
+     * permission. Being a window rather than an activity, it leaves the app in front playing.
+     */
+    private fun openPanel() {
+        showDialog(PanelDialog(this) { collapseInto(Intent(this, MainActivity::class.java)) })
+    }
+
     // The Intent form is refused from Android 14 on, where the PendingIntent form exists.
     @SuppressLint("StartActivityAndCollapseDeprecated")
-    private fun openPanel() {
-        val intent = PanelActivity.intent(this)
+    private fun collapseInto(intent: Intent) {
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startActivityAndCollapse(
                 PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
