@@ -1,35 +1,45 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The bar in Fader's notification, tapped for a new level; the level itself is in the header.
+<!-- The bar in Fader's notification, tapped for a new level, with the level and the output above
+     it. They are not in the notification's header because HyperOS does not show one here.
      A notification cannot hold a slider, so the bar is ten tap targets, one per tenth of the
      fader's travel. The service gives each segment its description, the level it sets. -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     tools:ignore="ContentDescription"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:gravity="center_vertical"
-    android:orientation="horizontal">
+    android:layout_height="wrap_content">
 
-    <ImageButton
-        android:id="@+id/quieter"
-        style="@style/NotificationLevelButton"
-        android:contentDescription="@string/notif_action_down"
-        android:src="@drawable/ic_remove" />
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal">
 
-    <ImageView android:id="@+id/segment1" style="@style/NotificationLevelSegment" />
-    <ImageView android:id="@+id/segment2" style="@style/NotificationLevelSegment" />
-    <ImageView android:id="@+id/segment3" style="@style/NotificationLevelSegment" />
-    <ImageView android:id="@+id/segment4" style="@style/NotificationLevelSegment" />
-    <ImageView android:id="@+id/segment5" style="@style/NotificationLevelSegment" />
-    <ImageView android:id="@+id/segment6" style="@style/NotificationLevelSegment" />
-    <ImageView android:id="@+id/segment7" style="@style/NotificationLevelSegment" />
-    <ImageView android:id="@+id/segment8" style="@style/NotificationLevelSegment" />
-    <ImageView android:id="@+id/segment9" style="@style/NotificationLevelSegment" />
-    <ImageView android:id="@+id/segment10" style="@style/NotificationLevelSegment" />
+        <ImageButton
+            android:id="@+id/quieter"
+            style="@style/NotificationLevelButton"
+            android:contentDescription="@string/notif_action_down"
+            android:src="@drawable/ic_remove" />
 
-    <ImageButton
-        android:id="@+id/louder"
-        style="@style/NotificationLevelButton"
-        android:contentDescription="@string/notif_action_up"
-        android:src="@drawable/ic_add" />
-</LinearLayout>
+        <ImageView android:id="@+id/segment1" style="@style/NotificationLevelSegment" />
+        <ImageView android:id="@+id/segment2" style="@style/NotificationLevelSegment" />
+        <ImageView android:id="@+id/segment3" style="@style/NotificationLevelSegment" />
+        <ImageView android:id="@+id/segment4" style="@style/NotificationLevelSegment" />
+        <ImageView android:id="@+id/segment5" style="@style/NotificationLevelSegment" />
+        <ImageView android:id="@+id/segment6" style="@style/NotificationLevelSegment" />
+        <ImageView android:id="@+id/segment7" style="@style/NotificationLevelSegment" />
+        <ImageView android:id="@+id/segment8" style="@style/NotificationLevelSegment" />
+        <ImageView android:id="@+id/segment9" style="@style/NotificationLevelSegment" />
+        <ImageView android:id="@+id/segment10" style="@style/NotificationLevelSegment" />
+
+        <ImageButton
+            android:id="@+id/louder"
+            style="@style/NotificationLevelButton"
+            android:contentDescription="@string/notif_action_up"
+            android:src="@drawable/ic_add" />
+    </LinearLayout>
+
+    <!-- Not clickable, so taps on it reach the buttons and segments underneath. -->
+    <TextView
+        android:id="@+id/level"
+        style="@style/NotificationLevelText" />
+</FrameLayout>

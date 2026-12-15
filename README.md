@@ -48,8 +48,10 @@ Limitations). An output Fader has not seen before starts at 100% with the equali
 Fader leaves it untouched: the audio effect joins an output's path only once its settings
 change something, and then stays until the sound moves elsewhere or Fader is switched off.
 Adding or removing the effect shifts the sound by its delay, which would be heard as a gap or a
-skip mid-song. Switching the equalizer on or off changes the delay the same way, so expect a
-short skip then: the curve glides in after the change and out before it.
+skip mid-song. Switching the equalizer on or off changes the delay the same way, and while
+Android reconfigures the effect it passes the sound at full level for a moment. Fader silences the
+output for that moment, so expect 0.1 to 0.2 seconds of silence then: the curve glides in after the
+change and out before it.
 
 ## Features
 
@@ -64,9 +66,9 @@ short skip then: the curve glides in after the change and out before it.
   notification; tap outside it or go back to close it. Add the tile from Fader's settings
   (Android 13+) or from the Quick Settings edit screen. The tile also shows the current dB.
 - Keeps working with the app closed, through a foreground service with a notification. The
-  notification shows the level with a bar to tap, without being expanded: each tenth of the
-  bar sets the fader to that share of its travel, and − and + move it 5%. Expanded, it also
-  has Turn off. Nothing in it opens a screen, so the app in front keeps playing. The
+  notification shows the level and the output above a bar to tap, without being expanded: each
+  tenth of the bar sets the fader to that share of its travel, and − and + move it 5%. Expanded,
+  it also has Turn Fader off. Nothing in it opens a screen, so the app in front keeps playing. The
   notification stays while Fader is on: swiped away, it comes straight back.
 - Starts again after a reboot or an app update if it was on
 - Updates itself from this repository's GitHub releases. It checks once a day when you open

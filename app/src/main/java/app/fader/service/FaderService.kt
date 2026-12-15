@@ -128,10 +128,8 @@ class FaderService : Service() {
             // screen readers announce.
             .setContentTitle(title)
             .setContentText(text)
-            // The level goes in the header, leaving the bar the whole width.
-            .setSubText(getString(R.string.notif_subtext, content.percent, content.output))
             .setStyle(NotificationCompat.DecoratedCustomViewStyle())
-            .setCustomContentView(levelBar(content.percent))
+            .setCustomContentView(levelBar(content))
             .setContentIntent(open)
             .setDeleteIntent(action(ACTION_REPOST, 4))
             .setOngoing(true)
@@ -150,10 +148,11 @@ class FaderService : Service() {
      * their share of its travel. It shows without the notification being expanded, and nothing
      * it does opens a screen.
      */
-    private fun levelBar(percent: Int) = RemoteViews(packageName, R.layout.notification_level).apply {
+    private fun levelBar(content: NotificationContent) = RemoteViews(packageName, R.layout.notification_level).apply {
+        setTextViewText(R.id.level, getString(R.string.notif_level, content.percent, content.output))
         setOnClickPendingIntent(R.id.quieter, quieter)
         setOnClickPendingIntent(R.id.louder, louder)
-        val lit = (percent * SEGMENTS + 50) / 100
+        val lit = (content.percent * SEGMENTS + 50) / 100
         SEGMENT_IDS.forEachIndexed { i, id ->
             val step = i + 1
             setImageViewResource(id, if (step <= lit) R.drawable.notification_segment_on else R.drawable.notification_segment_off)

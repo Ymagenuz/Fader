@@ -96,7 +96,7 @@
     <string name="notif_title_silent">Fader · silent</string>
     <string name="notif_action_down">Quieter</string>
     <string name="notif_action_up">Louder</string>
-    <string name="notif_action_off">Turn off</string>
-    <string name="notif_subtext">%1$d%% · %2$s</string>
+    <string name="notif_action_off">Turn Fader off</string>
+    <string name="notif_level">%1$d%% · %2$s</string>
     <string name="notif_level_set">Set to %1$d%%</string>
 </resources>

@@ -2,6 +2,7 @@ package app.fader.audio
 
 import android.media.audiofx.DynamicsProcessing
 import android.media.audiofx.Equalizer
+import android.media.audiofx.LoudnessEnhancer
 import android.util.Log
 import kotlin.math.pow
 import kotlin.math.roundToInt
@@ -125,8 +126,8 @@ internal object GainEffects {
  *   spectrum and needs no frequency resolution, so the stage keeps the default 512-sample
  *   blocks, which delay the sound about 11 ms.
  *
- * @param gainDb the level the stage starts at. Set in the configuration, so a stage taking over
- *   from another never passes the sound at full level while it is being set up.
+ * @param gainDb the level the stage starts at. It reaches the effect last, after the rest of the
+ *   configuration, so a stage taking over from a running one needs [OutputMute] meanwhile.
  */
 private class DynamicsGain(equalize: Boolean, gainDb: Float) : GainEffect {
     private val fx: DynamicsProcessing
@@ -218,6 +219,55 @@ private class DynamicsGain(equalize: Boolean, gainDb: Float) : GainEffect {
             1f, 0f,         // ratio, threshold
             0f,             // post gain
         )
+    }
+}
+
+/**
+ * Silences the output mix until closed, whatever happens to the gain stage meanwhile.
+ *
+ * Android keeps one effect of each type on the output. A new DynamicsProcessing therefore does not
+ * run beside the old one but reconfigures it, and that resets it to full level first: the gain
+ * comes in a later call, after every equalizer band's. Sound processed in between passes at full
+ * level, up to one buffer of it (measured: up to 31 ms, 32 dB over the fader's level). This is an
+ * effect of another type, which the reset does not touch. Like every effect it goes away with the
+ * process, so unlike a muted system volume it cannot be left behind.
+ */
+internal class OutputMute private constructor(private val fx: LoudnessEnhancer) : AutoCloseable {
+    // Another app may have a LoudnessEnhancer here too, and would be left with our setting.
+    private val previousMb = fx.targetGain.roundToInt()
+
+    override fun close() {
+        try {
+            fx.setTargetGain(previousMb)
+        } catch (_: Throwable) {
+        }
+        fx.release()
+    }
+
+    companion object {
+        private const val TAG = "Fader"
+        private const val MUTE_MB = -14_000
+
+        /** Null if the phone refuses the effect. The silence starts with the next buffer but one. */
+        fun open(): OutputMute? {
+            val fx = try {
+                LoudnessEnhancer(GainEffects.OUTPUT_MIX_SESSION)
+            } catch (t: Throwable) {
+                Log.w(TAG, "mute unavailable: $t")
+                return null
+            }
+            return try {
+                OutputMute(fx).also {
+                    fx.setTargetGain(MUTE_MB)
+                    fx.enabled = true
+                    check(fx.enabled) { "not enabled" }
+                }
+            } catch (t: Throwable) {
+                Log.w(TAG, "mute failed: $t")
+                fx.release()
+                null
+            }
+        }
     }
 }
 

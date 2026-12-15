@@ -2,6 +2,7 @@ package app.fader.audio
 
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.SystemClock
 import android.util.Log
 import kotlin.math.abs
 import kotlin.math.max
@@ -193,26 +194,59 @@ class GainEngine(private val onStatus: (EngineStatus) -> Unit) {
 
     /**
      * Puts a DynamicsProcessing stage with or without equalizer bands in [old]'s place, at the
-     * level [old] is at, and returns it; null if it could not be opened, leaving [old] as it was.
+     * level [old] is at, and returns it; null if it could not be opened, leaving [old] in use.
      *
-     * The new stage is opened while the old one still runs. At the same priority it takes the
-     * output's effect over from the old one, configured with the level from the start, so the
-     * sound never passes at full level in between. Only then is the old one let go. The change
-     * of block size still drops or repeats a few milliseconds of sound.
+     * At the same priority the new stage takes the output's effect over from the old one, which
+     * passes the sound at full level until the new stage's gain has arrived (see [OutputMute]).
+     * So the old stage is turned all the way down first, the output is silenced while the new one
+     * takes over, and then the new one is turned up: a short silence, fading out and in over one
+     * of the stages' blocks. This runs on the engine's own thread, so nothing else waits for it.
      */
     private fun swap(old: GainEffect, equalize: Boolean): GainEffect? {
-        val next = try {
-            GainEffects.openDynamics(equalize, appliedDb)
+        try {
+            old.setGainDb(GainEffects.MUTE_DB)
         } catch (t: Throwable) {
-            Log.w(TAG, "gain stage ${if (equalize) "with" else "without"} EQ unavailable: $t")
+            Log.w(TAG, "could not turn the gain stage down: $t")
+        }
+        SystemClock.sleep(FADE_OUT_MS)
+        val mute = OutputMute.open()
+        if (mute != null) SystemClock.sleep(MUTE_START_MS)
+
+        val next = try {
+            replace(old, equalize)
+        } finally {
+            mute?.close()
+        }
+        try {
+            (next ?: old).setGainDb(appliedDb)
+        } catch (t: Throwable) {
+            // The next tick finds out and reattaches.
+            Log.w(TAG, "could not turn the gain stage back up: $t")
+            appliedDb = GainEffects.MUTE_DB
+        }
+        if (next == null) return null
+        effect = next
+        appliedEq = FloatArray(next.eqCentersHz.size)
+        Log.i(TAG, "gain stage now ${if (equalize) "with" else "without"} EQ bands")
+        publish()
+        return next
+    }
+
+    /** Opens a silent stage in [old]'s place and lets [old] go, or returns null and keeps it. */
+    private fun replace(old: GainEffect, equalize: Boolean): GainEffect? {
+        val kind = if (equalize) "with" else "without"
+        val next = try {
+            GainEffects.openDynamics(equalize, GainEffects.MUTE_DB)
+        } catch (t: Throwable) {
+            Log.w(TAG, "gain stage $kind EQ unavailable: $t")
             if (equalize) eqRefused = true else swapRefused = true
             return null
         }
         try {
-            next.setGainDb(appliedDb)
+            next.setGainDb(GainEffects.MUTE_DB)
             next.setEnabled(true)
         } catch (t: Throwable) {
-            Log.w(TAG, "gain stage ${if (equalize) "with" else "without"} EQ failed to start: $t")
+            Log.w(TAG, "gain stage $kind EQ failed to start: $t")
             try {
                 next.release()
             } catch (_: Throwable) {
@@ -225,10 +259,6 @@ class GainEngine(private val onStatus: (EngineStatus) -> Unit) {
             old.release()
         } catch (_: Throwable) {
         }
-        effect = next
-        appliedEq = FloatArray(next.eqCentersHz.size)
-        Log.i(TAG, "gain stage now ${if (equalize) "with" else "without"} EQ bands")
-        publish()
         return next
     }
 
@@ -332,6 +362,10 @@ class GainEngine(private val onStatus: (EngineStatus) -> Unit) {
         private const val RELEASE_STEP_DB = 0.4f   // 40 dB/s when handing the volume back
         private const val EQ_STEP_DB = 1f          // 100 dB/s for each equalizer band
         private const val ARRIVE_DB = 0.02f
+        // Both allow for one of the output's buffers, 40 ms to Bluetooth on the test phone, and the
+        // first also for the sound still in the stage's block.
+        private const val FADE_OUT_MS = 60L
+        private const val MUTE_START_MS = 60L
         private const val WATCHDOG_MS = 3_000L
         private const val RETRY_MIN_MS = 500L
         private const val RETRY_MAX_MS = 30_000L

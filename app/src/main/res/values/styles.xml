@@ -7,21 +7,37 @@
         <item name="android:layout_width">48dp</item>
         <item name="android:layout_height">48dp</item>
         <item name="android:background">?android:attr/selectableItemBackgroundBorderless</item>
+        <!-- Puts the icon level with the bar, under the text. -->
+        <item name="android:paddingTop">16dp</item>
+        <item name="android:paddingBottom">0dp</item>
         <item name="android:scaleType">center</item>
         <item name="android:tint">@color/notification_icon</item>
     </style>
 
-    <!-- The whole height is the tap target, drawn as a short bar in the middle. -->
+    <!-- The whole height is the tap target, drawn as a short bar under the level's text. -->
     <style name="NotificationLevelSegment">
         <item name="android:layout_width">0dp</item>
         <item name="android:layout_height">48dp</item>
         <item name="android:layout_weight">1</item>
         <item name="android:background">?android:attr/selectableItemBackground</item>
-        <item name="android:paddingTop">18dp</item>
-        <item name="android:paddingBottom">18dp</item>
+        <item name="android:paddingTop">26dp</item>
+        <item name="android:paddingBottom">10dp</item>
         <item name="android:paddingStart">2dp</item>
         <item name="android:paddingEnd">2dp</item>
         <item name="android:scaleType">fitXY</item>
         <item name="android:src">@drawable/notification_segment_off</item>
+    </style>
+
+    <!-- In dp, not sp: the bar is right below it and a notification's height is fixed. -->
+    <style name="NotificationLevelText">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">4dp</item>
+        <item name="android:gravity">center_horizontal</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:textColor">@color/notification_icon</item>
+        <item name="android:textSize">13dp</item>
     </style>
 </resources>
