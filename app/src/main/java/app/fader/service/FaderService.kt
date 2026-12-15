@@ -11,6 +11,7 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import android.util.Log
+import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -40,6 +41,15 @@ class FaderService : Service() {
     private val controller by lazy { fader }
     private val manager by lazy { getSystemService(NotificationManager::class.java) }
 
+    // Android sorts notifications by their time, which a new builder sets to now. Each update
+    // would then move the notification among the others, under the finger tapping its bar.
+    private val postedAt = System.currentTimeMillis()
+
+    // The same every time, so updates do not ask the system for them again.
+    private val quieter by lazy { action(ACTION_QUIETER, 1) }
+    private val louder by lazy { action(ACTION_LOUDER, 2) }
+    private val levels by lazy { List(SEGMENTS) { setLevel(it + 1) } }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
@@ -65,7 +75,6 @@ class FaderService : Service() {
                 .conflate()
                 .collect {
                     manager.notify(NOTIFICATION_ID, buildNotification(controller.state.value))
-                    // Android drops updates that arrive faster than a few per second.
                     delay(NOTIFY_INTERVAL_MS)
                 }
         }
@@ -75,6 +84,7 @@ class FaderService : Service() {
         when (intent?.action) {
             ACTION_LOUDER -> controller.nudge(NOTIFICATION_NUDGE)
             ACTION_QUIETER -> controller.nudge(-NOTIFICATION_NUDGE)
+            ACTION_SET_LEVEL -> if (intent.hasExtra(EXTRA_LEVEL)) controller.setPosition(intent.getFloatExtra(EXTRA_LEVEL, 1f))
             ACTION_TURN_OFF -> controller.setEnabled(false)
         }
         if (!controller.state.value.enabled) {
@@ -108,33 +118,63 @@ class FaderService : Service() {
         // Tapping the notification opens the panel over the current app; the main screen is
         // one button further, in the panel. Being an activity, the panel pauses the app in front,
         // and some video apps stop playing then while on the speaker (Douyin does; on headphones
-        // it plays on). The Quieter and Louder buttons below and the tile's panel leave that app
-        // running.
+        // it plays on). The level bar and the tile's panel leave that app running.
         val open = PendingIntent.getActivity(
             this, 0, PanelActivity.intent(this), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_fader)
+            // The title and text stand in where the level bar is not shown, and are what
+            // screen readers announce.
             .setContentTitle(title)
             .setContentText(text)
+            // The level goes in the header, leaving the bar the whole width.
+            .setSubText(getString(R.string.notif_subtext, content.percent, content.output))
+            .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+            .setCustomContentView(levelBar(content.percent))
             .setContentIntent(open)
             .setDeleteIntent(action(ACTION_REPOST, 4))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
+            .setWhen(postedAt)
             .setShowWhen(false)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-            .addAction(R.drawable.ic_remove, getString(R.string.notif_action_down), action(ACTION_QUIETER, 1))
-            .addAction(R.drawable.ic_add, getString(R.string.notif_action_up), action(ACTION_LOUDER, 2))
             .addAction(0, getString(R.string.notif_action_off), action(ACTION_TURN_OFF, 3))
             .build()
+    }
+
+    /**
+     * − and + for small steps around a bar of [SEGMENTS] tap targets that each set the fader to
+     * their share of its travel. It shows without the notification being expanded, and nothing
+     * it does opens a screen.
+     */
+    private fun levelBar(percent: Int) = RemoteViews(packageName, R.layout.notification_level).apply {
+        setOnClickPendingIntent(R.id.quieter, quieter)
+        setOnClickPendingIntent(R.id.louder, louder)
+        val lit = (percent * SEGMENTS + 50) / 100
+        SEGMENT_IDS.forEachIndexed { i, id ->
+            val step = i + 1
+            setImageViewResource(id, if (step <= lit) R.drawable.notification_segment_on else R.drawable.notification_segment_off)
+            setOnClickPendingIntent(id, levels[i])
+            setContentDescription(id, getString(R.string.notif_level_set, step * 100 / SEGMENTS))
+        }
     }
 
     private fun action(action: String, requestCode: Int): PendingIntent = PendingIntent.getService(
         this,
         requestCode,
         Intent(this, FaderService::class.java).setAction(action),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    private fun setLevel(step: Int): PendingIntent = PendingIntent.getService(
+        this,
+        SEGMENT_REQUEST_CODE + step,
+        Intent(this, FaderService::class.java)
+            .setAction(ACTION_SET_LEVEL)
+            .putExtra(EXTRA_LEVEL, step.toFloat() / SEGMENTS),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
@@ -152,13 +192,23 @@ class FaderService : Service() {
         private const val TAG = "Fader"
         private const val CHANNEL_ID = "running"
         private const val NOTIFICATION_ID = 1
-        private const val NOTIFY_INTERVAL_MS = 350L
+        // Android drops a package's notification updates beyond 5 a second.
+        private const val NOTIFY_INTERVAL_MS = 250L
         private const val NOTIFICATION_NUDGE = 0.05f
 
         private const val ACTION_LOUDER = "app.fader.action.LOUDER"
         private const val ACTION_QUIETER = "app.fader.action.QUIETER"
         private const val ACTION_TURN_OFF = "app.fader.action.TURN_OFF"
         private const val ACTION_REPOST = "app.fader.action.REPOST"
+        private const val ACTION_SET_LEVEL = "app.fader.action.SET_LEVEL"
+        private const val EXTRA_LEVEL = "level"
+
+        private const val SEGMENTS = 10
+        private const val SEGMENT_REQUEST_CODE = 10
+        private val SEGMENT_IDS = intArrayOf(
+            R.id.segment1, R.id.segment2, R.id.segment3, R.id.segment4, R.id.segment5,
+            R.id.segment6, R.id.segment7, R.id.segment8, R.id.segment9, R.id.segment10,
+        )
 
         fun start(context: Context) = start(context, null)
 

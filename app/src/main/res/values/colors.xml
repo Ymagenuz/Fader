@@ -4,4 +4,9 @@
     <color name="icon_background">#15171C</color>
     <color name="icon_track">#3B404C</color>
     <color name="icon_accent">#FFB454</color>
+
+    <!-- The level bar in the notification, which sits on the system's own background. -->
+    <color name="notification_level_on">#A85A00</color>
+    <color name="notification_level_off">#407F7F7F</color>
+    <color name="notification_icon">#5F6368</color>
 </resources>

@@ -14,7 +14,7 @@ data class EngineStatus(
     val backend: String? = null,
     /** Quietest level the attached stage can reach. */
     val floorDb: Float = GainEffects.MUTE_DB,
-    /** False when the attached stage has no equalizer bands. */
+    /** False when the attached stage cannot equalize, even with the equalizer switched on. */
     val equalizes: Boolean = true,
     val error: String? = null,
 ) {
@@ -50,6 +50,12 @@ class GainEngine(private val onStatus: (EngineStatus) -> Unit) {
     private var ramping = false
     private var retryMs = RETRY_MIN_MS
     private var lastStatus = EngineStatus()
+
+    /** The phone refused a DynamicsProcessing stage with equalizer bands. Until reattached. */
+    private var eqRefused = false
+
+    /** A stage of the other kind could not take over. The one attached stays until reattached. */
+    private var swapRefused = false
 
     /**
      * @param active whether the gain stage should be in the signal path at all. Going inactive
@@ -108,6 +114,9 @@ class GainEngine(private val onStatus: (EngineStatus) -> Unit) {
         }
         if (reopen) close()
 
+        // Equalizer bands need long blocks, which delay the sound; the fader alone gets a stage
+        // with short ones.
+        val equalize = active && requestedEq != null
         var fx = effect
         var fresh = false
         if (fx == null) {
@@ -116,7 +125,7 @@ class GainEngine(private val onStatus: (EngineStatus) -> Unit) {
                 return
             }
             fx = try {
-                GainEffects.open(only)
+                GainEffects.open(only, equalize, 0f)
             } catch (t: Throwable) {
                 failed(t)
                 return
@@ -125,8 +134,14 @@ class GainEngine(private val onStatus: (EngineStatus) -> Unit) {
             appliedDb = 0f
             // A new stage starts flat.
             appliedEq = FloatArray(fx.eqCentersHz.size)
+            if (equalize && !fx.equalizes) eqRefused = true
             fresh = true
             Log.i(TAG, "gain stage attached: ${fx.name}, floor ${fx.floorDb} dB, ${appliedEq.size} EQ bands")
+        } else if (needsSwap(fx, active, equalize) && (equalize || snap || appliedEq.all { it == 0f })) {
+            // Switched on, the equalizer's stage takes over first and the curve glides in on it.
+            // Switched off, the curve glides out first and the short-block stage takes over once
+            // the sound is flat again.
+            fx = swap(fx, equalize) ?: fx
         }
 
         val goal = when {
@@ -163,12 +178,58 @@ class GainEngine(private val onStatus: (EngineStatus) -> Unit) {
         retryMs = RETRY_MIN_MS
         if (fresh) publish()
 
-        if (next != goal || !eqNext.contentEquals(eqGoal)) {
+        if (next != goal || !eqNext.contentEquals(eqGoal) || needsSwap(fx, active, equalize)) {
             handler.postDelayed(tickAgain, TICK_MS)
             return
         }
         if (!active) close()
         settle()
+    }
+
+    /** Whether [fx] is the wrong kind of DynamicsProcessing stage for the equalizer's state. */
+    private fun needsSwap(fx: GainEffect, active: Boolean, equalize: Boolean) =
+        active && fx.backend == Backend.DYNAMICS && fx.equalizes != equalize &&
+            !swapRefused && !(equalize && eqRefused)
+
+    /**
+     * Puts a DynamicsProcessing stage with or without equalizer bands in [old]'s place, at the
+     * level [old] is at, and returns it; null if it could not be opened, leaving [old] as it was.
+     *
+     * The new stage is opened while the old one still runs. At the same priority it takes the
+     * output's effect over from the old one, configured with the level from the start, so the
+     * sound never passes at full level in between. Only then is the old one let go. The change
+     * of block size still drops or repeats a few milliseconds of sound.
+     */
+    private fun swap(old: GainEffect, equalize: Boolean): GainEffect? {
+        val next = try {
+            GainEffects.openDynamics(equalize, appliedDb)
+        } catch (t: Throwable) {
+            Log.w(TAG, "gain stage ${if (equalize) "with" else "without"} EQ unavailable: $t")
+            if (equalize) eqRefused = true else swapRefused = true
+            return null
+        }
+        try {
+            next.setGainDb(appliedDb)
+            next.setEnabled(true)
+        } catch (t: Throwable) {
+            Log.w(TAG, "gain stage ${if (equalize) "with" else "without"} EQ failed to start: $t")
+            try {
+                next.release()
+            } catch (_: Throwable) {
+            }
+            swapRefused = true
+            return null
+        }
+        // Not disabled first: should both share the output's effect, that would switch it off.
+        try {
+            old.release()
+        } catch (_: Throwable) {
+        }
+        effect = next
+        appliedEq = FloatArray(next.eqCentersHz.size)
+        Log.i(TAG, "gain stage now ${if (equalize) "with" else "without"} EQ bands")
+        publish()
+        return next
     }
 
     /** One step from [current] towards [goal]: eased, and never more than [maxStep] dB. */
@@ -230,6 +291,8 @@ class GainEngine(private val onStatus: (EngineStatus) -> Unit) {
         effect = null
         appliedDb = 0f
         appliedEq = FloatArray(0)
+        eqRefused = false
+        swapRefused = false
         try {
             fx.setEnabled(false)
         } catch (_: Throwable) {
@@ -247,7 +310,8 @@ class GainEngine(private val onStatus: (EngineStatus) -> Unit) {
             engaged = fx != null,
             backend = fx?.name,
             floorDb = fx?.floorDb ?: GainEffects.MUTE_DB,
-            equalizes = fx == null || fx.eqCentersHz.isNotEmpty(),
+            // Whether it can, not whether it does: with the equalizer off the stage has no bands.
+            equalizes = fx == null || fx.equalizes || (fx.backend == Backend.DYNAMICS && !eqRefused),
             error = error,
         )
         if (status != lastStatus) {

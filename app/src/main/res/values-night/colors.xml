@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="app_background">#0F1013</color>
+    <color name="notification_level_on">#FFB454</color>
+    <color name="notification_icon">#E3E3E3</color>
 </resources>

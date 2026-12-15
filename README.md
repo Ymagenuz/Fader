@@ -35,16 +35,21 @@ Between the bands the response follows a smooth curve through their settings tha
 overshoots them. Boosts are taken out of the headroom: when a band is raised, everything is
 lowered by the highest band's boost, so the loudest part of the spectrum plays at the fader's
 level and nothing clips. On the audio effect the curve is applied in 30 bands a third of an
-octave wide, from 20 Hz to 20 kHz, ahead of the fader's gain. The effect works on blocks of
-2048 samples, about 21 Hz per frequency bin, so that the lowest bands can be told apart.
+octave wide, from 20 Hz to 20 kHz, ahead of the fader's gain. While the equalizer is on, the
+effect works on blocks of 2048 samples, about 21 Hz per frequency bin, so that the lowest bands
+can be told apart. With it off, the fader alone needs no such resolution, and the effect works
+on the default 512-sample blocks, which delay the sound a quarter as much.
 
 Every output keeps its own fader level and equalizer. When the sound moves to another output,
 Fader switches to what was last used there at once, without a glide, so earphones that were
-turned down never start with a loud moment. An output Fader has not seen before starts at 100%
-with the equalizer off, and Fader leaves it untouched: the audio effect joins an output's path
-only once its settings change something, and then stays until the sound moves elsewhere or
-Fader is switched off. Adding or removing the effect shifts the sound by its delay (see
-Limitations), which would be heard as a gap or a skip mid-song.
+turned down never start with a loud moment. The equalizer is the exception: its curve is kept,
+but it comes back off, to be switched on by hand, since it delays the sound most (see
+Limitations). An output Fader has not seen before starts at 100% with the equalizer off, and
+Fader leaves it untouched: the audio effect joins an output's path only once its settings
+change something, and then stays until the sound moves elsewhere or Fader is switched off.
+Adding or removing the effect shifts the sound by its delay, which would be heard as a gap or a
+skip mid-song. Switching the equalizer on or off changes the delay the same way, so expect a
+short skip then: the curve glides in after the change and out before it.
 
 ## Features
 
@@ -58,11 +63,11 @@ Limitations), which would be heard as a gap or a skip mid-song.
   level without leaving it. Open it from the Fader tile in Quick Settings or by tapping Fader's
   notification; tap outside it or go back to close it. Add the tile from Fader's settings
   (Android 13+) or from the Quick Settings edit screen. The tile also shows the current dB.
-  The notification's Quieter and Louder buttons, shown when it is expanded, change the level
-  without opening anything.
-- Keeps working with the app closed, through a foreground service whose notification has
-  Quieter, Louder and Turn off actions. The notification stays while Fader is on: swiped
-  away, it comes straight back.
+- Keeps working with the app closed, through a foreground service with a notification. The
+  notification shows the level with a bar to tap, without being expanded: each tenth of the
+  bar sets the fader to that share of its travel, and − and + move it 5%. Expanded, it also
+  has Turn off. Nothing in it opens a screen, so the app in front keeps playing. The
+  notification stays while Fader is on: swiped away, it comes straight back.
 - Starts again after a reboot or an app update if it was on
 - Updates itself from this repository's GitHub releases. It checks once a day when you open
   it; a dot on the settings (gear) button means a new version is out, and the settings sheet
@@ -156,9 +161,9 @@ phone the one that favours time resolution ignored every equalizer band from the
 with some of its stages left unused it was also neither flat nor accurate, its input gain
 cutting bass by twice the requested decibels. Fader therefore uses the variant that favours
 frequency resolution, the only one Android's own code implements, declares every stage in use,
-sets each one neutral, applies the gain on the limiter's post gain and asks for 2048-sample
-blocks instead of the default 512, which could not separate the 31 and 63 Hz bands. The
-reasoning is in [GainEffect.kt](app/src/main/java/app/fader/audio/GainEffect.kt).
+sets each one neutral, applies the gain on the limiter's post gain and, while the equalizer is
+on, asks for 2048-sample blocks instead of the default 512, which could not separate the 31 and
+63 Hz bands. The reasoning is in [GainEffect.kt](app/src/main/java/app/fader/audio/GainEffect.kt).
 
 ## Testing on your own device
 
@@ -200,9 +205,10 @@ See [DebugReceiver.kt](app/src/debug/java/app/fader/debug/DebugReceiver.kt) for 
 - **The cut is digital.** A very low fader setting under a high system volume uses less of the
   Bluetooth codec's resolution. Keep the system volume near the loudest you want and the fader
   in its upper range.
-- **It delays the sound by about 45 ms** on outputs where its effect is in use: the effect works
-  on 2048-sample blocks. Video players do not know about it, so the sound runs that much behind
-  the picture, below the lag that is usually noticed.
+- **It delays the sound** on outputs where its effect is in use: by about 11 ms with the fader
+  alone (512-sample blocks) and about 45 ms with the equalizer on (2048-sample blocks). Video
+  players do not know about it, so the sound runs that much behind the picture, below the lag
+  that is usually noticed. An output left at 100% with the equalizer off has no delay at all.
 - **One app at a time.** If another app takes control of `DynamicsProcessing` on the output
   mix, such as a system-wide equaliser, Fader's trim stops. Fader checks every few seconds
   and tries to re-attach.
@@ -211,7 +217,7 @@ See [DebugReceiver.kt](app/src/debug/java/app/fader/debug/DebugReceiver.kt) for 
 - **The panel from the notification can pause videos.** It opens as a screen of its own, and
   some video apps pause when another screen comes over them while they play on the phone's
   speaker (Douyin does; on headphones it plays on). The tile's panel and the notification's
-  Quieter and Louder buttons leave the app playing.
+  level bar leave the app playing.
 - **Media playback only.** Phone calls have not been tested.
 - **Updates come from GitHub.** Where GitHub is slow or blocked, checking and downloading fail;
   the rest of the app works as before.

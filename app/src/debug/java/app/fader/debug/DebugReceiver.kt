@@ -25,8 +25,8 @@ import java.util.Locale
  * with a measurement. `tone` plays a steady sine as ordinary media so the level leaving the
  * phone can be read back from `dumpsys media.audio_flinger`. `probe` + `probeDb` drive a
  * single DynamicsProcessing knob directly (see [Probe]); use it with Fader switched off.
- * `frameMs` sets DynamicsProcessing's frame duration for the next time the stage opens; send
- * `backend auto` with it to reopen at once.
+ * `frameMs` sets DynamicsProcessing's frame duration with the equalizer, and `faderFrameMs`
+ * without it, for the next time the stage opens; send `backend auto` with it to reopen at once.
  */
 class DebugReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -44,6 +44,9 @@ class DebugReceiver : BroadcastReceiver() {
         if (intent.hasExtra("frameMs")) {
             // Takes effect when the stage is opened again, which "backend" forces.
             GainEffects.frameDurationMs = intent.getFloatExtra("frameMs", GainEffects.frameDurationMs)
+        }
+        if (intent.hasExtra("faderFrameMs")) {
+            GainEffects.faderFrameDurationMs = intent.getFloatExtra("faderFrameMs", GainEffects.faderFrameDurationMs)
         }
         when (intent.getStringExtra("backend")) {
             "eq" -> controller.restrictBackend(Backend.EQUALIZER)

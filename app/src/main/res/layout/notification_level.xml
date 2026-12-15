@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The bar in Fader's notification, tapped for a new level; the level itself is in the header.
+     A notification cannot hold a slider, so the bar is ten tap targets, one per tenth of the
+     fader's travel. The service gives each segment its description, the level it sets. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    tools:ignore="ContentDescription"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center_vertical"
+    android:orientation="horizontal">
+
+    <ImageButton
+        android:id="@+id/quieter"
+        style="@style/NotificationLevelButton"
+        android:contentDescription="@string/notif_action_down"
+        android:src="@drawable/ic_remove" />
+
+    <ImageView android:id="@+id/segment1" style="@style/NotificationLevelSegment" />
+    <ImageView android:id="@+id/segment2" style="@style/NotificationLevelSegment" />
+    <ImageView android:id="@+id/segment3" style="@style/NotificationLevelSegment" />
+    <ImageView android:id="@+id/segment4" style="@style/NotificationLevelSegment" />
+    <ImageView android:id="@+id/segment5" style="@style/NotificationLevelSegment" />
+    <ImageView android:id="@+id/segment6" style="@style/NotificationLevelSegment" />
+    <ImageView android:id="@+id/segment7" style="@style/NotificationLevelSegment" />
+    <ImageView android:id="@+id/segment8" style="@style/NotificationLevelSegment" />
+    <ImageView android:id="@+id/segment9" style="@style/NotificationLevelSegment" />
+    <ImageView android:id="@+id/segment10" style="@style/NotificationLevelSegment" />
+
+    <ImageButton
+        android:id="@+id/louder"
+        style="@style/NotificationLevelButton"
+        android:contentDescription="@string/notif_action_up"
+        android:src="@drawable/ic_add" />
+</LinearLayout>

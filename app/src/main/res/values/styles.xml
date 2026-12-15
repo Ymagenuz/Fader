@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The level bar in the notification (layout/notification_level). Everything is as tall as
+         a collapsed custom notification allows, and shows a ripple the moment it is touched,
+         well before the notification itself can change. -->
+    <style name="NotificationLevelButton">
+        <item name="android:layout_width">48dp</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="android:background">?android:attr/selectableItemBackgroundBorderless</item>
+        <item name="android:scaleType">center</item>
+        <item name="android:tint">@color/notification_icon</item>
+    </style>
+
+    <!-- The whole height is the tap target, drawn as a short bar in the middle. -->
+    <style name="NotificationLevelSegment">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:background">?android:attr/selectableItemBackground</item>
+        <item name="android:paddingTop">18dp</item>
+        <item name="android:paddingBottom">18dp</item>
+        <item name="android:paddingStart">2dp</item>
+        <item name="android:paddingEnd">2dp</item>
+        <item name="android:scaleType">fitXY</item>
+        <item name="android:src">@drawable/notification_segment_off</item>
+    </style>
+</resources>

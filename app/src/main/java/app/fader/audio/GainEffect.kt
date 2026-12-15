@@ -9,6 +9,7 @@ import kotlin.math.roundToInt
 /** A system-wide gain stage, with an equalizer, sitting on the device's output mix. */
 internal interface GainEffect {
     val name: String
+    val backend: Backend
 
     /** Quietest gain this effect can apply; requests below it are clamped. */
     val floorDb: Float
@@ -18,6 +19,8 @@ internal interface GainEffect {
      * Empty when it cannot equalize.
      */
     val eqCentersHz: FloatArray
+
+    val equalizes: Boolean get() = eqCentersHz.isNotEmpty()
 
     fun setGainDb(db: Float)
 
@@ -46,24 +49,36 @@ internal object GainEffects {
     const val MUTE_DB = -140f
 
     /**
-     * How much audio DynamicsProcessing takes in at a time, in ms; the platform rounds it up to a
-     * power-of-two block. Longer blocks resolve the bass more finely and delay the sound more.
-     * Debug builds change it to compare.
+     * How much audio DynamicsProcessing takes in at a time with the equalizer, in ms; the
+     * platform rounds it up to a power-of-two block. Longer blocks resolve the bass more finely
+     * and delay the sound more. Debug builds change it to compare.
      */
     @Volatile
     var frameDurationMs = 30f
 
     /**
+     * The same for the fader alone, which needs no frequency resolution: the platform's default,
+     * so the sound is delayed as little as it allows by default.
+     */
+    @Volatile
+    var faderFrameDurationMs = 10f
+
+    /**
      * Opens the best gain stage the device offers. DynamicsProcessing is preferred because it
      * can apply an exact gain of any depth and a finely divided equalizer; the Equalizer
      * fallback is coarse, only reaches about -15 dB and is not guaranteed to be flat.
+     *
+     * @param equalize whether the stage needs equalizer bands. Without them DynamicsProcessing
+     *   works on short blocks and delays the sound far less.
+     * @param gainDb the level the stage starts at.
      */
-    fun open(only: Backend? = null): GainEffect {
+    fun open(only: Backend?, equalize: Boolean, gainDb: Float): GainEffect {
         val attempts = buildList<Pair<String, () -> GainEffect>> {
             if (only != Backend.EQUALIZER) {
-                add("DynamicsProcessing" to { DynamicsGain(equalize = true) })
-                // In case a vendor build refuses that many bands: the fader alone is still worth having.
-                add("DynamicsProcessing without EQ" to { DynamicsGain(equalize = false) })
+                if (equalize) add("DynamicsProcessing" to { DynamicsGain(equalize = true, gainDb) })
+                // Also in case a vendor build refuses that many bands: the fader alone is still
+                // worth having.
+                add("DynamicsProcessing without EQ" to { DynamicsGain(equalize = false, gainDb) })
             }
             if (only != Backend.DYNAMICS) add("Equalizer" to { EqualizerGain() })
         }
@@ -78,6 +93,12 @@ internal object GainEffects {
         }
         throw IllegalStateException(errors.toString().trimEnd(' ', ';'))
     }
+
+    /**
+     * A DynamicsProcessing stage with or without equalizer bands, and nothing else: for taking
+     * over from one already attached, where a coarser fallback would be a step down.
+     */
+    fun openDynamics(equalize: Boolean, gainDb: Float): GainEffect = DynamicsGain(equalize, gainDb)
 }
 
 /**
@@ -96,15 +117,22 @@ internal object GainEffects {
  * - The equalizer curve goes on the pre-EQ, split into [EQ_BANDS] bands a third of an octave
  *   wide. The platform gives each band one flat gain over the FFT bins it covers, so the curve
  *   is sampled finely enough that the steps between neighbouring bands stay small.
- * - Frames of [GainEffects.frameDurationMs]: the platform processes blocks of the next power of
- *   two in samples, 2048 at 44.1 or 48 kHz, about 21 Hz per bin. With its default of 10 ms
- *   (512 samples, 86 Hz per bin) the 31 and 63 Hz bands could not be told apart. A block
- *   delays the sound by its length, here about 45 ms.
+ * - With the equalizer, frames of [GainEffects.frameDurationMs]: the platform processes blocks
+ *   of the next power of two in samples, 2048 at 44.1 or 48 kHz, about 21 Hz per bin. With its
+ *   default of 10 ms (512 samples, 86 Hz per bin) the 31 and 63 Hz bands could not be told
+ *   apart. A block delays the sound by its length, here about 45 ms.
+ * - Without it, [GainEffects.faderFrameDurationMs]: the post gain is one number for the whole
+ *   spectrum and needs no frequency resolution, so the stage keeps the default 512-sample
+ *   blocks, which delay the sound about 11 ms.
+ *
+ * @param gainDb the level the stage starts at. Set in the configuration, so a stage taking over
+ *   from another never passes the sound at full level while it is being set up.
  */
-private class DynamicsGain(equalize: Boolean) : GainEffect {
+private class DynamicsGain(equalize: Boolean, gainDb: Float) : GainEffect {
     private val fx: DynamicsProcessing
-    private val limiter = neutralLimiter()
+    private val limiter = neutralLimiter().apply { postGain = gainDb }
     override val name = "DynamicsProcessing"
+    override val backend = Backend.DYNAMICS
     override val floorDb = GainEffects.MUTE_DB
     override val eqCentersHz: FloatArray = if (equalize) EQ_CENTERS_HZ.copyOf() else FloatArray(0)
 
@@ -125,7 +153,7 @@ private class DynamicsGain(equalize: Boolean) : GainEffect {
             true, 1,                // post-EQ
             true,                   // limiter
         )
-            .setPreferredFrameDuration(GainEffects.frameDurationMs)
+            .setPreferredFrameDuration(if (equalize) GainEffects.frameDurationMs else GainEffects.faderFrameDurationMs)
             .setInputGainAllChannelsTo(0f)
             .setPreEqAllChannelsTo(preEq)
             .setMbcAllChannelsTo(mbc)
@@ -203,6 +231,7 @@ private class EqualizerGain : GainEffect {
     private val bands: Int
     private val minMillibel: Int
     override val name = "Equalizer"
+    override val backend = Backend.EQUALIZER
     override val floorDb: Float
     override val eqCentersHz: FloatArray
 

@@ -64,7 +64,8 @@ data class FaderState(
  * activities, the notification, the tile and the boot receiver all talk to this one object.
  *
  * The fader level and the equalizer belong to the output media is playing on. Each output
- * keeps its own, and when the sound moves to another one its settings take over at once.
+ * keeps its own, and when the sound moves to another one its settings take over at once,
+ * except that its equalizer starts off.
  */
 class FaderController(private val app: Application) {
 
@@ -201,7 +202,11 @@ class FaderController(private val app: Application) {
         if (output == state.value.output) return
         // What was just changed belongs to the output it was changed on.
         saveNow()
-        val device = settingsFor(output)
+        // The equalizer comes back off, with its curve kept, and is switched on by hand: it
+        // needs the audio effect, which delays the sound (see GainEffect).
+        val stored = settingsFor(output)
+        val device = stored.copy(eq = stored.eq.copy(enabled = false))
+        if (device != stored) store.save(output.key, device)
         _state.update { it.copy(output = output, device = device, touched = !device.neutral) }
         Log.i(TAG, "output: $output, $device")
         // Each output has its own system volume too.
