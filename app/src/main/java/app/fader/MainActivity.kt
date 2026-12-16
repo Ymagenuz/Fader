@@ -18,6 +18,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RequiresApi
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -34,6 +36,9 @@ class MainActivity : ComponentActivity() {
 
     private val controller by lazy { fader }
     private val updates by lazy { updater }
+
+    /** Whether the phone may freeze Fader in the background; re-read whenever this screen returns. */
+    private var mayBeFrozen by mutableStateOf(false)
 
     /** Set while the user is on Android's page for letting Fader install updates. */
     private var installWhenAllowed = false
@@ -65,6 +70,8 @@ class MainActivity : ComponentActivity() {
                     onNudge = controller::nudge,
                     onSystemVolumeChange = controller::setSystemVolume,
                     onEqChange = controller::setEq,
+                    mayBeFrozen = mayBeFrozen,
+                    onLiftLimits = { BackgroundLimits.askToLift(this) },
                     onAddTile = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) ::addTile else null,
                     update = UpdateUi(
                         state = update,
@@ -106,6 +113,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        mayBeFrozen = !BackgroundLimits.lifted(this)
         if (installWhenAllowed) {
             installWhenAllowed = false
             if (packageManager.canRequestPackageInstalls()) updates.install()

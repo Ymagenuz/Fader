@@ -30,6 +30,8 @@ class FaderTileService : TileService() {
 
     override fun onStartListening() {
         super.onStartListening()
+        // Opening Quick Settings also wakes this process if the phone had frozen it.
+        fader.refresh()
         listening?.cancel()
         listening = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate).also { scope ->
             scope.launch {

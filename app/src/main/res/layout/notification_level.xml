@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The bar in Fader's notification, tapped for a new level, with the level and the output above
-     it. They are not in the notification's header because HyperOS does not show one here.
-     A notification cannot hold a slider, so the bar is ten tap targets, one per tenth of the
-     fader's travel. The service gives each segment its description, the level it sets. -->
+<!-- The bar in Fader's notification, tapped for a new level, with the level, the output and the
+     system volume above it. They are not in the notification's header because HyperOS does not
+     show one here. A notification cannot hold a slider, so the bar is ten tap targets, one per
+     tenth of the fader's travel. The service gives each segment its description, the level it
+     sets. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     tools:ignore="ContentDescription"
@@ -39,7 +40,30 @@
     </LinearLayout>
 
     <!-- Not clickable, so taps on it reach the buttons and segments underneath. -->
-    <TextView
-        android:id="@+id/level"
-        style="@style/NotificationLevelText" />
+    <LinearLayout
+        style="@style/NotificationLevelTextRow"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <!-- Takes the room the system volume leaves, so a long output name is cut short first. -->
+        <TextView
+            android:id="@+id/level"
+            style="@style/NotificationLevelText"
+            android:layout_width="0dp"
+            android:layout_weight="1" />
+
+        <ImageView
+            android:layout_width="14dp"
+            android:layout_height="14dp"
+            android:layout_marginStart="8dp"
+            android:layout_marginEnd="3dp"
+            android:contentDescription="@string/system_volume"
+            android:src="@drawable/ic_speaker"
+            android:tint="@color/notification_icon" />
+
+        <TextView
+            android:id="@+id/system_volume"
+            style="@style/NotificationLevelText"
+            android:layout_width="wrap_content" />
+    </LinearLayout>
 </FrameLayout>

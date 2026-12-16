@@ -53,6 +53,11 @@
     <string name="about_body">Your earphones only understand a fixed number of volume steps. Fader turns the sound down on the phone before it is sent, in changes too small to hear, so you can stop anywhere between two steps. Set the system volume to the loudest you would want, then ride the fader.\n\nEvery output, from the phone speaker to each pair of earphones, keeps its own fader level and equalizer. When the sound moves to another output, Fader switches to what you last used there.</string>
     <string name="about_engine">Audio engine: %1$s</string>
     <string name="about_engine_idle">not running</string>
+    <string name="pref_background">Keep up in the background</string>
+    <string name="pref_background_limited">Battery saving can pause Fader. It then misses changes of output and volume, and an output can play without its own level. Choose “No restrictions” or “Allow”.</string>
+    <string name="pref_background_allowed">Allowed. Battery saving does not pause Fader.</string>
+    <string name="pref_background_allow">Allow</string>
+    <string name="pref_background_badge">Battery saving can pause Fader</string>
     <string name="pref_tile">Quick Settings tile</string>
     <string name="pref_tile_summary">Opens a small fader over the app you are using.</string>
     <string name="pref_tile_summary_manual">Opens a small fader over the app you are using. Add it from the Quick Settings edit screen.</string>
@@ -97,6 +102,9 @@
     <string name="notif_action_down">Quieter</string>
     <string name="notif_action_up">Louder</string>
     <string name="notif_action_off">Turn Fader off</string>
+    <string name="notif_text">Active on %1$s · system volume %2$d / %3$d</string>
     <string name="notif_level">%1$d%% · %2$s</string>
+    <!-- Beside a speaker symbol; HyperOS leaves little width here. -->
+    <string name="notif_system_volume">%1$d/%2$d</string>
     <string name="notif_level_set">Set to %1$d%%</string>
 </resources>

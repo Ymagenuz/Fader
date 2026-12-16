@@ -1,5 +1,6 @@
 package app.fader.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -77,6 +78,9 @@ fun FaderScreen(
     onNudge: (Float) -> Unit,
     onSystemVolumeChange: (Int) -> Unit,
     onEqChange: (EqSettings) -> Unit,
+    /** The phone's battery saving may freeze Fader in the background (see BackgroundLimits). */
+    mayBeFrozen: Boolean,
+    onLiftLimits: () -> Unit,
     /** Asks the system to add the Quick Settings tile; null where Android cannot (before 13). */
     onAddTile: (() -> Unit)?,
     update: UpdateUi,
@@ -86,8 +90,13 @@ fun FaderScreen(
     val actions = HeaderActions(
         onOpenEq = { showEq = true },
         onOpenSettings = { showSettings = true },
-        // A found update is announced by a dot on the settings button, where it can be installed.
-        settingsBadge = update.available,
+        // A dot on the settings button announces what is waiting to be done there: installing a
+        // found update, or letting Fader keep running.
+        settingsBadge = when {
+            update.available -> R.string.update_badge
+            state.enabled && mayBeFrozen -> R.string.pref_background_badge
+            else -> null
+        },
     )
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -104,7 +113,9 @@ fun FaderScreen(
         Sheet(onDismissRequest = { showEq = false }) { EqualizerSheet(state, onEqChange) }
     }
     if (showSettings) {
-        Sheet(onDismissRequest = { showSettings = false }) { SettingsSheet(state, onAddTile, update) }
+        Sheet(onDismissRequest = { showSettings = false }) {
+            SettingsSheet(state, mayBeFrozen, onLiftLimits, onAddTile, update)
+        }
     }
 }
 
@@ -123,11 +134,11 @@ private fun Sheet(onDismissRequest: () -> Unit, content: @Composable () -> Unit)
     }
 }
 
-/** What the header's buttons open, and whether the settings button carries the update dot. */
+/** What the header's buttons open, and what the dot on the settings button stands for, if it has one. */
 private class HeaderActions(
     val onOpenEq: () -> Unit,
     val onOpenSettings: () -> Unit,
-    val settingsBadge: Boolean,
+    @param:StringRes val settingsBadge: Int?,
 )
 
 /** Upright windows: everything in one column, the fader taking whatever height is left. */
@@ -249,7 +260,7 @@ private fun Header(
     modifier: Modifier = Modifier,
 ) {
     val switchLabel = stringResource(R.string.switch_label)
-    val badgeLabel = stringResource(R.string.update_badge)
+    val badgeLabel = actions.settingsBadge?.let { stringResource(it) }
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -271,7 +282,7 @@ private fun Header(
         IconButton(onClick = actions.onOpenSettings) {
             BadgedBox(
                 badge = {
-                    if (actions.settingsBadge) Badge(Modifier.semantics { contentDescription = badgeLabel })
+                    if (badgeLabel != null) Badge(Modifier.semantics { contentDescription = badgeLabel })
                 },
             ) {
                 Icon(painterResource(R.drawable.ic_settings), contentDescription = stringResource(R.string.settings))
@@ -415,6 +426,8 @@ private fun SystemVolume(state: FaderState, onChange: (Int) -> Unit, showHint: B
 @Composable
 private fun SettingsSheet(
     state: FaderState,
+    mayBeFrozen: Boolean,
+    onLiftLimits: () -> Unit,
     onAddTile: (() -> Unit)?,
     update: UpdateUi,
 ) {
@@ -428,6 +441,7 @@ private fun SettingsSheet(
     ) {
         Text(stringResource(R.string.settings), style = MaterialTheme.typography.titleLarge)
         Spacer(Modifier.height(8.dp))
+        BackgroundRow(mayBeFrozen, onLiftLimits)
         TileRow(onAddTile)
         UpdateRow(update)
         HorizontalDivider(Modifier.padding(vertical = 16.dp), color = colors.outlineVariant)
@@ -447,6 +461,33 @@ private fun SettingsSheet(
             style = MaterialTheme.typography.bodySmall,
             color = if (state.engine.error != null) colors.error else colors.onSurfaceVariant,
         )
+    }
+}
+
+/** Whether Fader can keep up in the background, and the way to the phone's setting for it. */
+@Composable
+private fun BackgroundRow(mayBeFrozen: Boolean, onLiftLimits: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.pref_background), style = MaterialTheme.typography.bodyLarge)
+            Text(
+                text = stringResource(
+                    if (mayBeFrozen) R.string.pref_background_limited else R.string.pref_background_allowed
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = if (mayBeFrozen) colors.primary else colors.onSurfaceVariant,
+            )
+        }
+        if (mayBeFrozen) {
+            Spacer(Modifier.width(16.dp))
+            TextButton(onClick = onLiftLimits) { Text(stringResource(R.string.pref_background_allow)) }
+        }
     }
 }
 

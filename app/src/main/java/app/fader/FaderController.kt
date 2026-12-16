@@ -93,7 +93,7 @@ class FaderController(private val app: Application) {
         }
     }
 
-    private val recheckOutput = Runnable { refreshOutput() }
+    private val recheck = Runnable { refresh() }
 
     /** Unsaved changes to the current output's settings. Main thread only. */
     private var dirty = false
@@ -112,9 +112,8 @@ class FaderController(private val app: Application) {
         )
         val output = currentOutput()
         val device = settingsFor(output)
-        _state.update { it.copy(output = output, device = device, touched = !device.neutral) }
+        _state.update { it.copy(output = output, device = device, touched = !device.neutral).withSystemVolume() }
         Log.i(TAG, "output: $output")
-        refreshSystemVolume()
         // After a restart the sound is at full level, so put the settings back at once.
         apply(snap = true)
     }
@@ -148,7 +147,10 @@ class FaderController(private val app: Application) {
         refreshSystemVolume()
     }
 
-    /** Re-reads everything the system may have changed while nobody was listening. */
+    /**
+     * Re-reads everything the system may have changed while nobody was listening, or while the
+     * phone had frozen this process (see [BackgroundLimits]): what changes then is never delivered.
+     */
     fun refresh() {
         refreshOutput()
         refreshSystemVolume()
@@ -191,10 +193,13 @@ class FaderController(private val app: Application) {
     }
 
     private fun onRoutingMayHaveChanged() {
-        refreshOutput()
+        // The volume too, even when the output is already known: the system switches to the new
+        // output's volume a moment after the sound has moved, and does not announce it as a
+        // volume change.
+        refresh()
         // The device list updates a moment before routing actually switches over.
-        main.removeCallbacks(recheckOutput)
-        main.postDelayed(recheckOutput, ROUTE_RECHECK_MS)
+        main.removeCallbacks(recheck)
+        main.postDelayed(recheck, ROUTE_RECHECK_MS)
     }
 
     private fun refreshOutput() {
@@ -207,10 +212,9 @@ class FaderController(private val app: Application) {
         val stored = settingsFor(output)
         val device = stored.copy(eq = stored.eq.copy(enabled = false))
         if (device != stored) store.save(output.key, device)
-        _state.update { it.copy(output = output, device = device, touched = !device.neutral) }
-        Log.i(TAG, "output: $output, $device")
         // Each output has its own system volume too.
-        refreshSystemVolume()
+        _state.update { it.copy(output = output, device = device, touched = !device.neutral).withSystemVolume() }
+        Log.i(TAG, "output: $output, $device")
         // The new output starts at its own settings rather than gliding there from the last
         // one's: earphones that were turned down must not begin with a loud moment.
         apply(snap = true)
@@ -236,12 +240,13 @@ class FaderController(private val app: Application) {
         return DeviceSettings()
     }
 
-    private fun refreshSystemVolume() {
-        val volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
-        val min = audio.getStreamMinVolume(AudioManager.STREAM_MUSIC)
-        val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-        _state.update { it.copy(systemVolume = volume, systemVolumeMin = min, systemVolumeMax = max) }
-    }
+    private fun refreshSystemVolume() = _state.update { it.withSystemVolume() }
+
+    private fun FaderState.withSystemVolume() = copy(
+        systemVolume = audio.getStreamVolume(AudioManager.STREAM_MUSIC),
+        systemVolumeMin = audio.getStreamMinVolume(AudioManager.STREAM_MUSIC),
+        systemVolumeMax = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC),
+    )
 
     private fun currentOutput(): Output {
         // Android 13+ can say where media would play right now, which also covers the user

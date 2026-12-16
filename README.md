@@ -66,10 +66,11 @@ change and out before it.
   notification; tap outside it or go back to close it. Add the tile from Fader's settings
   (Android 13+) or from the Quick Settings edit screen. The tile also shows the current dB.
 - Keeps working with the app closed, through a foreground service with a notification. The
-  notification shows the level and the output above a bar to tap, without being expanded: each
-  tenth of the bar sets the fader to that share of its travel, and − and + move it 5%. Expanded,
-  it also has Turn Fader off. Nothing in it opens a screen, so the app in front keeps playing. The
-  notification stays while Fader is on: swiped away, it comes straight back.
+  notification shows the level, the output and the system volume above a bar to tap, without
+  being expanded: each tenth of the bar sets the fader to that share of its travel, and − and +
+  move it 5%. Expanded, it also has Turn Fader off. Nothing in it opens a screen, so the app in
+  front keeps playing. The notification stays while Fader is on: swiped away, it comes straight
+  back.
 - Starts again after a reboot or an app update if it was on
 - Updates itself from this repository's GitHub releases. It checks once a day when you open
   it; a dot on the settings (gear) button means a new version is out, and the settings sheet
@@ -136,8 +137,9 @@ the APK attached. Installed copies find it the next time they check.
 
 The app asks for the notification permission when you first switch it on. Its other
 permissions are `MODIFY_AUDIO_SETTINGS` for the audio effect, the foreground service
-permissions, `RECEIVE_BOOT_COMPLETED` to start again after a reboot, and `INTERNET` and
-`REQUEST_INSTALL_PACKAGES` for updates. The update check asks GitHub's API for this
+permissions, `RECEIVE_BOOT_COMPLETED` to start again after a reboot,
+`REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` to ask for an exemption from battery saving, and `INTERNET`
+and `REQUEST_INSTALL_PACKAGES` for updates. The update check asks GitHub's API for this
 repository's latest release and sends nothing else. The first update has you allow Fader to
 install apps, on Android's own settings page.
 
@@ -211,6 +213,12 @@ See [DebugReceiver.kt](app/src/debug/java/app/fader/debug/DebugReceiver.kt) for 
   alone (512-sample blocks) and about 45 ms with the equalizer on (2048-sample blocks). Video
   players do not know about it, so the sound runs that much behind the picture, below the lag
   that is usually noticed. An output left at 100% with the equalizer off has no delay at all.
+- **Battery saving can freeze it.** HyperOS freezes apps in the background even while they run a
+  foreground service, and drops the changes they miss. Fader then does not notice that the sound
+  moved to another output: the notification goes stale and the new output plays without its own
+  level until Fader is woken by a tap on the notification, by Quick Settings or by opening it.
+  To prevent that, tap Allow next to Keep up in the background in Fader's settings and choose
+  No restrictions. Until then, a dot on the settings button is a reminder.
 - **One app at a time.** If another app takes control of `DynamicsProcessing` on the output
   mix, such as a system-wide equaliser, Fader's trim stops. Fader checks every few seconds
   and tries to re-attach.
@@ -231,6 +239,7 @@ See [DebugReceiver.kt](app/src/debug/java/app/fader/debug/DebugReceiver.kt) for 
 | `app/src/main/java/app/fader/audio/` | Gain effect, ramping engine, the fader's scale and the equalizer curve |
 | `app/src/main/java/app/fader/FaderController.kt` | State, output detection, system volume |
 | `app/src/main/java/app/fader/Output.kt`, `DeviceSettings.kt` | Outputs and the settings kept for each |
+| `app/src/main/java/app/fader/BackgroundLimits.kt` | The phone's battery limits on Fader, and asking to lift them |
 | `app/src/main/java/app/fader/PanelActivity.kt`, `PanelDialog.kt` | The panel over other apps, from the notification and from the tile |
 | `app/src/main/java/app/fader/service/` | Foreground service, Quick Settings tile and boot receiver |
 | `app/src/main/java/app/fader/update/` | Updates from GitHub releases |

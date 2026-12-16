@@ -81,6 +81,9 @@ class FaderService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // A tap on the notification may be what woke this process from being frozen. The change
+        // it asks for has to go to the output that is playing now.
+        controller.refresh()
         when (intent?.action) {
             ACTION_LOUDER -> controller.nudge(NOTIFICATION_NUDGE)
             ACTION_QUIETER -> controller.nudge(-NOTIFICATION_NUDGE)
@@ -114,7 +117,7 @@ class FaderService : Service() {
         } else {
             getString(R.string.notif_title, content.percent)
         }
-        val text = getString(R.string.status_active_on, content.output)
+        val text = getString(R.string.notif_text, content.output, content.systemVolume, content.systemVolumeMax)
         // Tapping the notification opens the panel over the current app; the main screen is
         // one button further, in the panel. Being an activity, the panel pauses the app in front,
         // and some video apps stop playing then while on the speaker (Douyin does; on headphones
@@ -150,6 +153,10 @@ class FaderService : Service() {
      */
     private fun levelBar(content: NotificationContent) = RemoteViews(packageName, R.layout.notification_level).apply {
         setTextViewText(R.id.level, getString(R.string.notif_level, content.percent, content.output))
+        setTextViewText(
+            R.id.system_volume,
+            getString(R.string.notif_system_volume, content.systemVolume, content.systemVolumeMax),
+        )
         setOnClickPendingIntent(R.id.quieter, quieter)
         setOnClickPendingIntent(R.id.louder, louder)
         val lit = (content.percent * SEGMENTS + 50) / 100
@@ -178,11 +185,18 @@ class FaderService : Service() {
     )
 
     /** Exactly what the notification shows, so it is only redrawn when that changes. */
-    private data class NotificationContent(val percent: Int, val output: String) {
+    private data class NotificationContent(
+        val percent: Int,
+        val output: String,
+        val systemVolume: Int,
+        val systemVolumeMax: Int,
+    ) {
         companion object {
             fun of(state: FaderState, context: Context) = NotificationContent(
                 percent = (state.position * 100f).roundToInt(),
                 output = state.output.label(context.resources),
+                systemVolume = state.systemVolume,
+                systemVolumeMax = state.systemVolumeMax,
             )
         }
     }
