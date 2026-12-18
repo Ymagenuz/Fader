@@ -4,9 +4,15 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import android.media.AudioManager
 import app.fader.EqSettings
+import app.fader.EquivalentVolumes
+import app.fader.NotificationStyle
+import app.fader.Output
+import app.fader.OutputKind
 import app.fader.audio.Backend
 import app.fader.audio.Eq
+import app.fader.audio.Taper
 import app.fader.audio.GainEffects
 import app.fader.fader
 import java.util.Locale
@@ -27,10 +33,14 @@ import java.util.Locale
  * single DynamicsProcessing knob directly (see [Probe]); use it with Fader switched off.
  * `frameMs` sets DynamicsProcessing's frame duration with the equalizer, and `faderFrameMs`
  * without it, for the next time the stage opens; send `backend auto` with it to reopen at once.
+ * `eqvIndex` + `eqvPosition` + `eqvKind` (an OutputKind) put in the result data the system volume
+ * step that sounds like that step with the fader at that position, without changing either.
+ * `notification` sets the notification's style: ISLAND, STANDARD or NONE.
  */
 class DebugReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val controller = context.fader
+        intent.getStringExtra("notification")?.let { controller.setNotificationStyle(NotificationStyle.valueOf(it)) }
         if (intent.hasExtra("position")) controller.setPosition(intent.getFloatExtra("position", 1f))
         if (intent.hasExtra("eq") || intent.hasExtra("eqGains")) {
             val current = controller.state.value.eq
@@ -64,6 +74,18 @@ class DebugReceiver : BroadcastReceiver() {
         }
 
         intent.getStringExtra("probe")?.let { Probe.apply(it, intent.getFloatExtra("probeDb", 0f)) }
+
+        if (intent.hasExtra("eqvIndex")) {
+            val audio = context.getSystemService(AudioManager::class.java)
+            val kind = OutputKind.valueOf(intent.getStringExtra("eqvKind") ?: "SPEAKER")
+            val result = EquivalentVolumes(audio).of(
+                output = Output(kind, null, "probe"),
+                index = intent.getIntExtra("eqvIndex", 0),
+                max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC),
+                gainDb = Taper.dbAt(intent.getFloatExtra("eqvPosition", 1f)),
+            )
+            resultData = result.toString()
+        }
 
         if (intent.hasExtra("curveAt")) {
             val eq = controller.state.value.eq

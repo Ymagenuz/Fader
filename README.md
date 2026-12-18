@@ -65,12 +65,32 @@ change and out before it.
   level without leaving it. Open it from the Fader tile in Quick Settings or by tapping Fader's
   notification; tap outside it or go back to close it. Add the tile from Fader's settings
   (Android 13+) or from the Quick Settings edit screen. The tile also shows the current dB.
-- Keeps working with the app closed, through a foreground service with a notification. The
-  notification shows the level, the output and the system volume above a bar to tap, without
-  being expanded: each tenth of the bar sets the fader to that share of its travel, and − and +
-  move it 5%. Expanded, it also has Turn Fader off. Nothing in it opens a screen, so the app in
-  front keeps playing. The notification stays while Fader is on: swiped away, it comes straight
-  back.
+- Keeps working with the app closed, through a foreground service. Its notification's buttons
+  open no screen, so the app in front keeps playing, and while Fader is on it comes straight back
+  if swiped away. Fader's settings offer three styles:
+  - **Super Island** (called Live Update on phones other than Xiaomi's; Android 16 and later, the
+    default): pinned at the top of the notification shade, with the volume in the status bar
+    (HyperOS's Super Island). Its headline is where the sound plays and how loud, put as the
+    system volume step that would sound the same: "WF-1000XM6   ♪ 25.1" for system volume 40 with
+    the fader at 70% on Bluetooth earphones, where Fader's own percentage on its own was easily
+    taken for the volume. It is worked out from the phone's volume curve for the output in use;
+    for headphones that set their own volume (absolute volume) it is an estimate. The line below
+    shows what it comes from, "Fader 70%  ·  sysvol 40/150". Under them are a bar that works like
+    a health bar (the whole bar, gray, is the system volume, the loudest the fader can make it;
+    the amber is the fader's percentage of it) and two buttons, ━ and ✚, to move the fader 5%.
+    Turn Fader off from its tile or its screen. Where Live Updates are turned off for Fader it
+    falls back to the standard notification, and the settings say so and lead to where they are
+    turned back on.
+  - **Standard notification** (the only one before Android 16): sorted with the others by time,
+    with a single line instead, where it plays, the system volume and the fader ("Phone speaker
+    · 30/150 · 100%"), over a bar to tap, without being expanded: each tenth of the bar sets the
+    fader to that share of its travel, and − and + move it 5%; expanded, it also has Turn Fader
+    off.
+  - **No notification**, for those who use the tile. Android has a running app keep a
+    notification, so Fader posts one in a category of its own, "Running without a notification",
+    and the settings lead to where it is turned off. Fader keeps running without it, and from
+    Android 13 Android lists it among the active apps in Quick Settings. Swiped away, it also
+    stays away until Fader next starts. Fader then does not ask for the notification permission.
 - Starts again after a reboot or an app update if it was on
 - Updates itself from this repository's GitHub releases. It checks once a day when you open
   it; a dot on the settings (gear) button means a new version is out, and the settings sheet
@@ -135,11 +155,13 @@ To publish a version, raise `versionCode` and `versionName` in `app/build.gradle
 release, and create a GitHub release tagged `v` and the version name (for example `v1.1`) with
 the APK attached. Installed copies find it the next time they check.
 
-The app asks for the notification permission when you first switch it on. Its other
+The app asks for the notification permission when you first switch it on, unless its
+notification is set to none. Its other
 permissions are `MODIFY_AUDIO_SETTINGS` for the audio effect, the foreground service
-permissions, `RECEIVE_BOOT_COMPLETED` to start again after a reboot,
-`REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` to ask for an exemption from battery saving, and `INTERNET`
-and `REQUEST_INSTALL_PACKAGES` for updates. The update check asks GitHub's API for this
+permissions, `POST_PROMOTED_NOTIFICATIONS` to pin its notification as a Live Update,
+`RECEIVE_BOOT_COMPLETED` to start again after a reboot, `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` to
+ask for an exemption from battery saving, and `INTERNET` and `REQUEST_INSTALL_PACKAGES` for
+updates. The update check asks GitHub's API for this
 repository's latest release and sends nothing else. The first update has you allow Fader to
 install apps, on Android's own settings page.
 
@@ -227,7 +249,7 @@ See [DebugReceiver.kt](app/src/debug/java/app/fader/debug/DebugReceiver.kt) for 
 - **The panel from the notification can pause videos.** It opens as a screen of its own, and
   some video apps pause when another screen comes over them while they play on the phone's
   speaker (Douyin does; on headphones it plays on). The tile's panel and the notification's
-  level bar leave the app playing.
+  buttons and level bar leave the app playing.
 - **Media playback only.** Phone calls have not been tested.
 - **Updates come from GitHub.** Where GitHub is slow or blocked, checking and downloading fail;
   the rest of the app works as before.

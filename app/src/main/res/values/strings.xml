@@ -58,6 +58,22 @@
     <string name="pref_background_allowed">Allowed. Battery saving does not pause Fader.</string>
     <string name="pref_background_allow">Allow</string>
     <string name="pref_background_badge">Battery saving can pause Fader</string>
+    <!-- The choice of notification. HyperOS shows Live Updates in what it calls the Super Island,
+         so on Xiaomi phones the first choice goes by that name. -->
+    <string name="pref_notification">Notification</string>
+    <string name="pref_notification_island">Super Island</string>
+    <string name="pref_notification_live">Live Update</string>
+    <string name="pref_notification_island_summary">Pinned at the top, with the volume in the status bar.</string>
+    <string name="pref_notification_island_unavailable">Needs Android 16 or later.</string>
+    <string name="pref_notification_island_off">Turned off for Fader in the system settings, so it shows as a standard notification.</string>
+    <string name="pref_notification_island_allow">Turn on</string>
+    <string name="pref_notification_standard">Standard notification</string>
+    <string name="pref_notification_standard_summary">Sorted with your other notifications, with a bar to tap for any level.</string>
+    <string name="pref_notification_none">No notification</string>
+    <string name="pref_notification_none_summary">Control Fader from the Quick Settings tile or this app.</string>
+    <string name="pref_notification_none_todo">Android has Fader keep a notification while it runs. Turn it off in the system settings; Fader keeps running.</string>
+    <string name="pref_notification_none_done">Turned off. Control Fader from the Quick Settings tile or this app.</string>
+    <string name="pref_notification_none_hide">Turn off</string>
     <string name="pref_tile">Quick Settings tile</string>
     <string name="pref_tile_summary">Opens a small fader over the app you are using.</string>
     <string name="pref_tile_summary_manual">Opens a small fader over the app you are using. Add it from the Quick Settings edit screen.</string>
@@ -97,14 +113,33 @@
     <!-- Notification -->
     <string name="channel_name">Fader is running</string>
     <string name="channel_description">Shows the current level while Fader is shaping your volume.</string>
-    <string name="notif_title">Fader · %1$d%%</string>
-    <string name="notif_title_silent">Fader · silent</string>
+    <!-- The category of the notification left when the user chose none in Fader's settings. -->
+    <string name="channel_hidden_name">Running without a notification</string>
+    <string name="channel_hidden_description">Android has Fader keep a notification while it runs. Turn this category off to have none; Fader keeps running.</string>
+    <string name="notif_hidden_title">Fader is on</string>
+    <string name="notif_hidden_text">You chose no notification. Tap here and turn this one off; Fader keeps running.</string>
+    <!-- The headline: where it plays, and how loud as the system volume step (♪) that would
+         sound the same. It can fall between two steps, as in "WF-1000XM6   ♪ 25.1". Quoted to
+         keep the three spaces. -->
+    <string name="notif_headline">"%1$s   ♪\u00A0%2$s"</string>
+    <string name="notif_headline_silent">"%1$s   silent"</string>
+    <string name="notif_headline_under">"%1$s   ♪\u00A0&lt;1"</string>
     <string name="notif_action_down">Quieter</string>
     <string name="notif_action_up">Louder</string>
     <string name="notif_action_off">Turn Fader off</string>
-    <string name="notif_text">Active on %1$s · system volume %2$d / %3$d</string>
-    <string name="notif_level">%1$d%% · %2$s</string>
-    <!-- Beside a speaker symbol; HyperOS leaves little width here. -->
-    <string name="notif_system_volume">%1$d/%2$d</string>
+    <!-- The buttons of the pinned notification. Android shows only the text of a notification's
+         buttons, never their icons, so symbols stand in for them. These two are drawn alike,
+         bold, by HyperOS's font; neither turns into a colour emoji. -->
+    <string name="notif_button_down" translatable="false">━</string>
+    <string name="notif_button_up" translatable="false">✚</string>
+    <!-- Under the headline, what it comes from: the fader and the system volume ("sysvol") with
+         its highest step. Quoted to keep the double spaces; non-breaking spaces keep each number
+         with its name. -->
+    <string name="notif_text">"Fader\u00A0%1$d%%  ·  sysvol\u00A0%2$d/%3$d"</string>
+    <string name="notif_percent">%1$d%%</string>
+    <!-- After the output's name in the standard notification, "Phone speaker · 30/150 · 100%":
+         the system volume with its highest step, then the fader. Quoted to keep the leading
+         space. -->
+    <string name="notif_standard_numbers">" · %1$d/%2$d · %3$d%%"</string>
     <string name="notif_level_set">Set to %1$d%%</string>
 </resources>

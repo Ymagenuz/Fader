@@ -83,6 +83,7 @@ fun FaderScreen(
     onLiftLimits: () -> Unit,
     /** Asks the system to add the Quick Settings tile; null where Android cannot (before 13). */
     onAddTile: (() -> Unit)?,
+    notification: NotificationUi,
     update: UpdateUi,
 ) {
     var showSettings by rememberSaveable { mutableStateOf(false) }
@@ -114,7 +115,7 @@ fun FaderScreen(
     }
     if (showSettings) {
         Sheet(onDismissRequest = { showSettings = false }) {
-            SettingsSheet(state, mayBeFrozen, onLiftLimits, onAddTile, update)
+            SettingsSheet(state, mayBeFrozen, onLiftLimits, onAddTile, notification, update)
         }
     }
 }
@@ -429,6 +430,7 @@ private fun SettingsSheet(
     mayBeFrozen: Boolean,
     onLiftLimits: () -> Unit,
     onAddTile: (() -> Unit)?,
+    notification: NotificationUi,
     update: UpdateUi,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -442,6 +444,7 @@ private fun SettingsSheet(
         Text(stringResource(R.string.settings), style = MaterialTheme.typography.titleLarge)
         Spacer(Modifier.height(8.dp))
         BackgroundRow(mayBeFrozen, onLiftLimits)
+        NotificationSection(state.notificationStyle, notification)
         TileRow(onAddTile)
         UpdateRow(update)
         HorizontalDivider(Modifier.padding(vertical = 16.dp), color = colors.outlineVariant)

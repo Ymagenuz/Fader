@@ -12,6 +12,7 @@ class FaderApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        Notifications.createChannels(this)
         controller = FaderController(this)
         updater = Updater(this)
     }

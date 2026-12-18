@@ -28,6 +28,7 @@ import app.fader.service.FaderService
 import app.fader.service.FaderTileService
 import app.fader.ui.FaderScreen
 import app.fader.ui.FaderTheme
+import app.fader.ui.NotificationUi
 import app.fader.ui.UpdateUi
 import app.fader.update.UpdateState
 import kotlinx.coroutines.launch
@@ -39,6 +40,9 @@ class MainActivity : ComponentActivity() {
 
     /** Whether the phone may freeze Fader in the background; re-read whenever this screen returns. */
     private var mayBeFrozen by mutableStateOf(false)
+
+    /** What the phone lets each notification style do; re-read whenever this screen returns. */
+    private var notificationSupport by mutableStateOf(NotificationSupport())
 
     /** Set while the user is on Android's page for letting Fader install updates. */
     private var installWhenAllowed = false
@@ -73,6 +77,17 @@ class MainActivity : ComponentActivity() {
                     mayBeFrozen = mayBeFrozen,
                     onLiftLimits = { BackgroundLimits.askToLift(this) },
                     onAddTile = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) ::addTile else null,
+                    notification = NotificationUi(
+                        support = notificationSupport,
+                        islandName = if (Build.MANUFACTURER.equals("Xiaomi", ignoreCase = true)) {
+                            R.string.pref_notification_island
+                        } else {
+                            R.string.pref_notification_live
+                        },
+                        onStyleChange = controller::setNotificationStyle,
+                        onAllowIsland = { Notifications.openIslandSettings(this) },
+                        onHide = { Notifications.openHiddenSettings(this) },
+                    ),
                     update = UpdateUi(
                         state = update,
                         installedVersion = updates.installedVersion,
@@ -104,7 +119,7 @@ class MainActivity : ComponentActivity() {
             FaderService.start(this)
             // Fader can be on with its notification blocked: switched on before the permission was
             // given, or the permission taken back since. Without it the notification and its
-            // controls never show, so ask again here, once per visit. Android stops showing the
+            // controls never show, so ask again here, once per visit, unless none was chosen. Android stops showing the
             // request by itself after the user has turned it down twice.
             if (!askedForNotifications) askForNotifications()
         }
@@ -114,6 +129,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         mayBeFrozen = !BackgroundLimits.lifted(this)
+        notificationSupport = Notifications.support(this)
         if (installWhenAllowed) {
             installWhenAllowed = false
             if (packageManager.canRequestPackageInstalls()) updates.install()
@@ -127,7 +143,9 @@ class MainActivity : ComponentActivity() {
 
     private fun askForNotifications() {
         askedForNotifications = true
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        // Not for someone who chose to have none.
+        if (controller.state.value.notificationStyle != NotificationStyle.NONE &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)

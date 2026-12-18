@@ -42,6 +42,8 @@ data class FaderState(
     val systemVolumeMin: Int = 0,
     val systemVolumeMax: Int = 15,
     val engine: EngineStatus = EngineStatus(),
+    /** How Fader shows that it is on, chosen in its settings. */
+    val notificationStyle: NotificationStyle = NotificationStyle.ISLAND,
 ) {
     /** Fader travel on this output, 0 (silent) to 1 (untouched system volume). */
     val position: Float get() = device.position
@@ -74,7 +76,12 @@ class FaderController(private val app: Application) {
     private val audio = app.getSystemService(AudioManager::class.java)
     private val main = Handler(Looper.getMainLooper())
 
-    private val _state = MutableStateFlow(FaderState(enabled = prefs.getBoolean(KEY_ENABLED, false)))
+    private val _state = MutableStateFlow(
+        FaderState(
+            enabled = prefs.getBoolean(KEY_ENABLED, false),
+            notificationStyle = NotificationStyle.named(prefs.getString(KEY_NOTIFICATION, null)),
+        )
+    )
     val state: StateFlow<FaderState> = _state.asStateFlow()
 
     private val engine = GainEngine { status -> _state.update { it.copy(engine = status) } }
@@ -124,6 +131,12 @@ class FaderController(private val app: Application) {
         prefs.edit { putBoolean(KEY_ENABLED, on) }
         apply()
         if (on) FaderService.start(app) else FaderService.stop(app)
+    }
+
+    fun setNotificationStyle(style: NotificationStyle) {
+        if (state.value.notificationStyle == style) return
+        _state.update { it.copy(notificationStyle = style) }
+        prefs.edit { putString(KEY_NOTIFICATION, style.name) }
     }
 
     fun setPosition(position: Float) = changeDevice { it.copy(position = position.coerceIn(0f, 1f)) }
@@ -268,6 +281,7 @@ class FaderController(private val app: Application) {
         private const val TAG = "Fader"
 
         private const val KEY_ENABLED = "enabled"
+        private const val KEY_NOTIFICATION = "notification"
 
         // From before settings were kept per output.
         private const val LEGACY_POSITION = "position"
